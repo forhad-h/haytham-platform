@@ -1,0 +1,90 @@
+# Ibn al-Haytham — developer entry point. Run `make help` for targets.
+
+SHELL := /usr/bin/env bash
+.DEFAULT_GOAL := help
+
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+LDFLAGS := -s -w \
+	-X github.com/forhad-h/haytham-platform/internal/version.Version=$(VERSION) \
+	-X github.com/forhad-h/haytham-platform/internal/version.Commit=$(COMMIT)
+
+BIN_DIR      ?= bin
+KIND_CLUSTER ?= haytham-dev
+IMAGE        ?= haytham-orchestrator:dev
+
+.PHONY: help
+help: ## Show this help
+	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+
+## ---- Go ----
+
+.PHONY: build
+build: ## Build Go binaries into ./bin
+	@mkdir -p $(BIN_DIR)
+	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/ ./cmd/...
+
+.PHONY: test
+test: ## Run Go unit tests with the race detector
+	go test -race -count=1 ./...
+
+.PHONY: lint
+lint: ## Lint Go code
+	golangci-lint run ./...
+
+.PHONY: fmt
+fmt: ## Format Go code
+	golangci-lint fmt ./...
+
+.PHONY: tidy
+tidy: ## Tidy Go modules
+	go mod tidy
+
+.PHONY: run
+run: ## Run the orchestrator locally
+	go run ./cmd/haytham-orchestrator serve
+
+.PHONY: image
+image: ## Build the orchestrator container image
+	docker build -t $(IMAGE) --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) .
+
+## ---- Web ----
+
+.PHONY: web-install
+web-install: ## Install web dependencies
+	cd web && npm ci
+
+.PHONY: web-lint
+web-lint: ## Lint the web app
+	cd web && npm run lint
+
+.PHONY: web-typecheck
+web-typecheck: ## Type-check the web app
+	cd web && npm run typecheck
+
+.PHONY: web-build
+web-build: ## Build the web app
+	cd web && npm run build
+
+.PHONY: web-dev
+web-dev: ## Run the web app in dev mode
+	cd web && npm run dev
+
+## ---- Local cluster ----
+
+.PHONY: kind-up
+kind-up: ## Create the local kind cluster
+	kind get clusters | grep -qx $(KIND_CLUSTER) || kind create cluster --name $(KIND_CLUSTER) --config deploy/kind/cluster.yaml --wait 180s
+
+.PHONY: kind-down
+kind-down: ## Delete the local kind cluster
+	kind delete cluster --name $(KIND_CLUSTER)
+
+## ---- Aggregate ----
+
+.PHONY: check
+check: lint test build web-lint web-typecheck web-build ## Everything CI runs, except the kind e2e
+
+.PHONY: clean
+clean: ## Remove build output
+	rm -rf $(BIN_DIR) web/.next
