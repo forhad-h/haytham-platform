@@ -59,3 +59,7 @@ secrets/
 
 # Go build output
 bin/
+
+# Playwright
+web/test-results/
+web/playwright-report/

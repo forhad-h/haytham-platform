@@ -2,3 +2,6 @@
 bin
 web/node_modules
 web/.next
+web/out
+web/test-results
+web/playwright-report

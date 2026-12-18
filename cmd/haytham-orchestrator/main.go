@@ -53,6 +53,8 @@ func serve(args []string) error {
 	scenariosDir := fs.String("scenarios", envOr("HAYTHAM_SCENARIOS", "scenarios"), "directory of scenario definitions")
 	kubeconfig := fs.String("kubeconfig", "", "path to a kubeconfig (default: $KUBECONFIG, ~/.kube/config, then in-cluster)")
 	databaseURL := fs.String("database-url", os.Getenv("DATABASE_URL"), "Postgres URL; runs are kept in memory when empty")
+	webDir := fs.String("web-dir", os.Getenv("HAYTHAM_WEB_DIR"), "directory of the exported dashboard (web/out) to serve at /; empty serves only the API")
+	corsOrigin := fs.String("cors-origin", os.Getenv("HAYTHAM_CORS_ORIGIN"), "browser origin allowed to call the API, e.g. http://localhost:3000 for `next dev`")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -90,7 +92,7 @@ func serve(args []string) error {
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log, mgr),
+		Handler:           api.New(log, mgr, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
