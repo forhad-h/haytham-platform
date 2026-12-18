@@ -1,0 +1,126 @@
+package rangeprov
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/wait"
+	"k8s.io/client-go/kubernetes"
+
+	"github.com/forhad-h/haytham-platform/internal/scenario"
+)
+
+// ErrNotManaged is returned when asked to remove a namespace the orchestrator did not create.
+var ErrNotManaged = errors.New("namespace is not managed by haytham-orchestrator")
+
+// Provisioner creates and removes ranges in a Kubernetes cluster.
+type Provisioner struct {
+	Client       kubernetes.Interface
+	Log          *slog.Logger
+	PollInterval time.Duration
+}
+
+// New returns a Provisioner that polls every two seconds.
+func New(client kubernetes.Interface, log *slog.Logger) *Provisioner {
+	return &Provisioner{Client: client, Log: log, PollInterval: 2 * time.Second}
+}
+
+// Provision creates the namespace, guard rails and hosts for a run. It is safe to call again for the
+// same run: objects that already exist are left as they are.
+func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scenario) (string, error) {
+	ns := NamespaceFor(t.RunID)
+	cs := p.Client
+
+	// Guard rails go in before any workload so nothing runs unrestricted, even briefly.
+	if _, err := cs.CoreV1().Namespaces().Create(ctx, BuildNamespace(t, sc), metav1.CreateOptions{}); ignoreExists(err) != nil {
+		return ns, fmt.Errorf("create namespace: %w", err)
+	}
+	for _, np := range BuildNetworkPolicies(t, sc) {
+		if _, err := cs.NetworkingV1().NetworkPolicies(ns).Create(ctx, np, metav1.CreateOptions{}); ignoreExists(err) != nil {
+			return ns, fmt.Errorf("create network policy %s: %w", np.Name, err)
+		}
+	}
+	if _, err := cs.CoreV1().ResourceQuotas(ns).Create(ctx, BuildResourceQuota(t, sc), metav1.CreateOptions{}); ignoreExists(err) != nil {
+		return ns, fmt.Errorf("create resource quota: %w", err)
+	}
+	if _, err := cs.CoreV1().LimitRanges(ns).Create(ctx, BuildLimitRange(t, sc), metav1.CreateOptions{}); ignoreExists(err) != nil {
+		return ns, fmt.Errorf("create limit range: %w", err)
+	}
+
+	for _, h := range sc.Hosts {
+		if _, err := cs.CoreV1().Services(ns).Create(ctx, BuildService(t, sc, h), metav1.CreateOptions{}); ignoreExists(err) != nil {
+			return ns, fmt.Errorf("create service %s: %w", h.Name, err)
+		}
+		dep, err := BuildDeployment(t, sc, h)
+		if err != nil {
+			return ns, err
+		}
+		if _, err := cs.AppsV1().Deployments(ns).Create(ctx, dep, metav1.CreateOptions{}); ignoreExists(err) != nil {
+			return ns, fmt.Errorf("create deployment %s: %w", h.Name, err)
+		}
+	}
+	p.Log.Info("range provisioned", "namespace", ns, "scenario", sc.Slug, "hosts", len(sc.Hosts))
+	return ns, nil
+}
+
+// WaitReady blocks until every host in the range has a ready replica or ctx ends.
+func (p *Provisioner) WaitReady(ctx context.Context, ns string, sc scenario.Scenario) error {
+	return wait.PollUntilContextCancel(ctx, p.PollInterval, true, func(ctx context.Context) (bool, error) {
+		for _, h := range sc.Hosts {
+			d, err := p.Client.AppsV1().Deployments(ns).Get(ctx, h.Name, metav1.GetOptions{})
+			if err != nil {
+				if apierrors.IsNotFound(err) {
+					return false, nil
+				}
+				return false, err
+			}
+			if d.Status.ReadyReplicas < 1 {
+				return false, nil
+			}
+		}
+		return true, nil
+	})
+}
+
+// Teardown deletes the range namespace (and so everything in it) and waits until it is gone.
+// A namespace that is already gone counts as torn down.
+func (p *Provisioner) Teardown(ctx context.Context, ns string) error {
+	nsObj, err := p.Client.CoreV1().Namespaces().Get(ctx, ns, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if nsObj.Labels[LabelManagedBy] != ManagedBy {
+		return fmt.Errorf("%w: %s", ErrNotManaged, ns)
+	}
+	policy := metav1.DeletePropagationForeground
+	if err := p.Client.CoreV1().Namespaces().Delete(ctx, ns, metav1.DeleteOptions{PropagationPolicy: &policy}); err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("delete namespace: %w", err)
+	}
+	err = wait.PollUntilContextCancel(ctx, p.PollInterval, true, func(ctx context.Context) (bool, error) {
+		_, err := p.Client.CoreV1().Namespaces().Get(ctx, ns, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			return true, nil
+		}
+		return false, err
+	})
+	if err != nil {
+		return fmt.Errorf("wait for namespace removal: %w", err)
+	}
+	p.Log.Info("range torn down", "namespace", ns)
+	return nil
+}
+
+func ignoreExists(err error) error {
+	if apierrors.IsAlreadyExists(err) {
+		return nil
+	}
+	return err
+}

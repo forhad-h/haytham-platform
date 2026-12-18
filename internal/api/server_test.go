@@ -1,27 +1,129 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/forhad-h/haytham-platform/internal/orchestrator"
+	"github.com/forhad-h/haytham-platform/internal/rangeprov"
+	"github.com/forhad-h/haytham-platform/internal/scenario"
+	"github.com/forhad-h/haytham-platform/internal/store"
+	"github.com/forhad-h/haytham-platform/internal/store/storetest"
 )
 
-func TestHealth(t *testing.T) {
-	srv := New(slog.New(slog.NewTextHandler(io.Discard, nil)))
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+type readyRanges struct{}
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
+func (readyRanges) Provision(_ context.Context, t rangeprov.Target, _ scenario.Scenario) (string, error) {
+	return rangeprov.NamespaceFor(t.RunID), nil
+}
+func (readyRanges) WaitReady(context.Context, string, scenario.Scenario) error { return nil }
+func (readyRanges) Teardown(context.Context, string) error                     { return nil }
+
+func newServer(t *testing.T) (*Server, *orchestrator.Manager, string) {
+	t.Helper()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	sc := storetest.Scenario()
+	m, err := orchestrator.New(context.Background(), store.NewMemory(), readyRanges{}, scenario.Catalog{sc.Slug: sc}, log)
+	if err != nil {
+		t.Fatal(err)
 	}
-	var body map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode: %v", err)
+	t.Cleanup(m.Close)
+	return New(log, m), m, sc.Slug
+}
+
+func do(t *testing.T, h http.Handler, method, path string, body any) (*httptest.ResponseRecorder, map[string]any) {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		_ = json.NewEncoder(&buf).Encode(body)
 	}
-	if body["status"] != "ok" {
-		t.Fatalf("status field = %q, want ok", body["status"])
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(method, path, &buf))
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec, out
+}
+
+func TestHealth(t *testing.T) {
+	srv, _, _ := newServer(t)
+	rec, body := do(t, srv, http.MethodGet, "/healthz", nil)
+	if rec.Code != http.StatusOK || body["status"] != "ok" {
+		t.Fatalf("health = %d %v", rec.Code, body)
+	}
+}
+
+func TestScenarios(t *testing.T) {
+	srv, _, slug := newServer(t)
+	rec, body := do(t, srv, http.MethodGet, "/v1/scenarios", nil)
+	list, _ := body["scenarios"].([]any)
+	if rec.Code != http.StatusOK || len(list) != 1 || list[0].(map[string]any)["slug"] != slug {
+		t.Fatalf("scenarios = %d %v", rec.Code, body)
+	}
+}
+
+func TestRunLifecycle(t *testing.T) {
+	srv, m, slug := newServer(t)
+
+	rec, body := do(t, srv, http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "team_id": uuid.NewString()})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("create = %d %v", rec.Code, body)
+	}
+	id, _ := body["id"].(string)
+	if rec.Header().Get("Location") != "/v1/runs/"+id || body["status"] != "pending" {
+		t.Fatalf("create body = %v", body)
+	}
+	m.Wait()
+
+	rec, body = do(t, srv, http.MethodGet, "/v1/runs/"+id, nil)
+	if rec.Code != http.StatusOK || body["status"] != "running" {
+		t.Fatalf("get = %d %v", rec.Code, body)
+	}
+	rec, body = do(t, srv, http.MethodGet, "/v1/runs", nil)
+	if runs, _ := body["runs"].([]any); rec.Code != http.StatusOK || len(runs) != 1 {
+		t.Fatalf("list = %d %v", rec.Code, body)
+	}
+
+	rec, _ = do(t, srv, http.MethodDelete, "/v1/runs/"+id, nil)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("delete = %d", rec.Code)
+	}
+	m.Wait()
+	_, body = do(t, srv, http.MethodGet, "/v1/runs/"+id, nil)
+	if body["status"] != "completed" {
+		t.Fatalf("after delete = %v", body)
+	}
+	if rec, _ = do(t, srv, http.MethodDelete, "/v1/runs/"+id, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("second delete = %d", rec.Code)
+	}
+}
+
+func TestRunErrors(t *testing.T) {
+	srv, _, slug := newServer(t)
+	cases := []struct {
+		method, path string
+		body         any
+		want         int
+	}{
+		{http.MethodPost, "/v1/runs", map[string]any{"scenario": "nope", "team_id": uuid.NewString()}, http.StatusUnprocessableEntity},
+		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug}, http.StatusUnprocessableEntity},
+		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "team_id": "x"}, http.StatusBadRequest},
+		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "extra": 1}, http.StatusBadRequest},
+		{http.MethodGet, "/v1/runs/not-a-uuid", nil, http.StatusBadRequest},
+		{http.MethodGet, "/v1/runs/" + uuid.NewString(), nil, http.StatusNotFound},
+		{http.MethodDelete, "/v1/runs/" + uuid.NewString(), nil, http.StatusNotFound},
+	}
+	for _, c := range cases {
+		rec, body := do(t, srv, c.method, c.path, c.body)
+		if rec.Code != c.want {
+			t.Errorf("%s %s %v = %d %v, want %d", c.method, c.path, c.body, rec.Code, body, c.want)
+		}
 	}
 }

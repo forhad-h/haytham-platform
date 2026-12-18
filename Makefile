@@ -9,6 +9,7 @@ LDFLAGS := -s -w \
 	-X github.com/forhad-h/haytham-platform/internal/version.Version=$(VERSION) \
 	-X github.com/forhad-h/haytham-platform/internal/version.Commit=$(COMMIT)
 
+GO_PKGS      := ./cmd/... ./internal/... ./db/...
 BIN_DIR      ?= bin
 KIND_CLUSTER ?= haytham-dev
 IMAGE        ?= haytham-orchestrator:dev
@@ -26,15 +27,15 @@ build: ## Build Go binaries into ./bin
 
 .PHONY: test
 test: ## Run Go unit tests with the race detector
-	go test -race -count=1 ./...
+	go test -race -count=1 $(GO_PKGS)
 
 .PHONY: lint
 lint: ## Lint Go code
-	golangci-lint run ./...
+	golangci-lint run $(GO_PKGS)
 
 .PHONY: fmt
 fmt: ## Format Go code
-	golangci-lint fmt ./...
+	golangci-lint fmt $(GO_PKGS)
 
 .PHONY: tidy
 tidy: ## Tidy Go modules

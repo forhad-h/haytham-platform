@@ -1,0 +1,59 @@
+# DVWA (Damn Vulnerable Web Application) — https://github.com/digininja/DVWA
+# Deliberately vulnerable. The database credentials below are DVWA's documented defaults and only
+# exist inside the team's isolated range namespace.
+slug: dvwa
+name: DVWA web exploitation
+description: >-
+  A single PHP/MySQL web application with classic OWASP flaws. After the range is ready, open
+  setup.php, create the database, then log in as admin / password.
+difficulty: beginner
+category: red-team
+durationMinutes: 120
+mitreTechniques:
+  - T1190      # Exploit Public-Facing Application
+  - T1059.004  # Command and Scripting Interpreter: Unix Shell
+  - T1110      # Brute Force
+objectives:
+  - id: sqli-users
+    description: Extract the users table through the SQL injection page.
+    points: 100
+  - id: command-injection
+    description: Run an arbitrary shell command through the command injection page.
+    points: 100
+  - id: brute-force
+    description: Recover a non-admin user's password through the brute force page.
+    points: 50
+hosts:
+  - name: dvwa
+    image: ghcr.io/digininja/dvwa:latest
+    ports:
+      - name: http
+        port: 80
+    env:
+      - name: DB_SERVER
+        value: dvwa-db
+    readinessPath: /
+    resources:
+      cpuRequest: 100m
+      cpuLimit: 500m
+      memoryRequest: 128Mi
+      memoryLimit: 256Mi
+  - name: dvwa-db
+    image: docker.io/library/mariadb:10.11
+    ports:
+      - name: mysql
+        port: 3306
+    env:
+      - name: MYSQL_ROOT_PASSWORD
+        value: dvwa
+      - name: MYSQL_DATABASE
+        value: dvwa
+      - name: MYSQL_USER
+        value: dvwa
+      - name: MYSQL_PASSWORD
+        value: p@ssw0rd
+    resources:
+      cpuRequest: 100m
+      cpuLimit: "1"
+      memoryRequest: 256Mi
+      memoryLimit: 512Mi

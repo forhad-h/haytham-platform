@@ -16,6 +16,18 @@ jobs:
   go:
     name: Go (lint, test, build)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: haytham_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      HAYTHAM_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/haytham_test?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -29,6 +41,52 @@ jobs:
         run: make test
       - name: Build
         run: make build
+
+  e2e-kind:
+    name: Range e2e on kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: haytham
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          version: v0.29.0
+          cluster_name: haytham-dev
+          config: deploy/kind/cluster.yaml
+          wait: 180s
+      - name: Build orchestrator
+        run: make build
+      - name: Start orchestrator
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable
+        run: |
+          nohup ./bin/haytham-orchestrator serve --addr 127.0.0.1:8080 > orchestrator.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/healthz && exit 0; sleep 1; done
+          cat orchestrator.log; exit 1
+      - name: Run e2e
+        run: ./scripts/e2e-kind.sh
+      - name: Orchestrator log
+        if: always()
+        run: cat orchestrator.log
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl get ns --show-labels
+          kubectl get all,networkpolicy,events -A | grep -E 'range-|e2e-|NAMESPACE' || true
 
   web:
     name: Web (lint, typecheck, build)
