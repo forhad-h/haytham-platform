@@ -67,7 +67,9 @@ jobs:
           version: v0.29.0
           cluster_name: haytham-dev
           config: deploy/kind/cluster.yaml
-          wait: 180s
+          wait: 0s
+      - name: Install Cilium
+        run: make cilium-install
       - name: Build orchestrator
         run: make build
       - name: Start orchestrator

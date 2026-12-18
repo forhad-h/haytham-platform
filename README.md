@@ -43,14 +43,14 @@ Development follows the numbered plans in [design/build-roadmap.md](design/build
 
 ### Getting started
 
-Requirements: Go 1.25+, Node.js 20+, Docker, [kind](https://kind.sigs.k8s.io) and `kubectl`.
+Requirements: Go 1.25+, Node.js 20+, Docker, [kind](https://kind.sigs.k8s.io), `kubectl` and `helm`.
 
 ```bash
 make help                       # list targets
 make check                      # lint, test and build Go and web (what CI runs)
 make run                        # orchestrator API on :8080 (GET /healthz)
 make web-install && make web-dev
-make kind-up                    # local Kubernetes cluster for ranges
+make kind-up                    # local Kubernetes cluster for ranges, with Cilium
 ```
 
 ### Launch a range (Plan 01)
