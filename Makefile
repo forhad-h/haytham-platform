@@ -9,8 +9,10 @@ LDFLAGS := -s -w \
 	-X github.com/forhad-h/haytham-platform/internal/version.Version=$(VERSION) \
 	-X github.com/forhad-h/haytham-platform/internal/version.Commit=$(COMMIT)
 
+GO_PKGS      := ./cmd/... ./internal/... ./db/...
 BIN_DIR      ?= bin
-KIND_CLUSTER ?= haytham-dev
+KIND_CLUSTER   ?= haytham-dev
+CILIUM_VERSION ?= ~1.18.0
 IMAGE        ?= haytham-orchestrator:dev
 
 .PHONY: help
@@ -26,15 +28,15 @@ build: ## Build Go binaries into ./bin
 
 .PHONY: test
 test: ## Run Go unit tests with the race detector
-	go test -race -count=1 ./...
+	go test -race -count=1 $(GO_PKGS)
 
 .PHONY: lint
 lint: ## Lint Go code
-	golangci-lint run ./...
+	golangci-lint run $(GO_PKGS)
 
 .PHONY: fmt
 fmt: ## Format Go code
-	golangci-lint fmt ./...
+	golangci-lint fmt $(GO_PKGS)
 
 .PHONY: tidy
 tidy: ## Tidy Go modules
@@ -73,8 +75,17 @@ web-dev: ## Run the web app in dev mode
 ## ---- Local cluster ----
 
 .PHONY: kind-up
-kind-up: ## Create the local kind cluster
-	kind get clusters | grep -qx $(KIND_CLUSTER) || kind create cluster --name $(KIND_CLUSTER) --config deploy/kind/cluster.yaml --wait 180s
+kind-up: ## Create the local kind cluster with Cilium as its CNI
+	kind get clusters | grep -qx $(KIND_CLUSTER) || kind create cluster --name $(KIND_CLUSTER) --config deploy/kind/cluster.yaml
+	$(MAKE) cilium-install
+
+.PHONY: cilium-install
+cilium-install: ## Install Cilium into the current cluster and wait for nodes to be ready
+	helm repo add cilium https://helm.cilium.io/ --force-update >/dev/null
+	helm upgrade --install cilium cilium/cilium --version '$(CILIUM_VERSION)' \
+		--namespace kube-system -f deploy/cilium/values-kind.yaml
+	kubectl -n kube-system rollout status daemonset/cilium --timeout=300s
+	kubectl wait --for=condition=Ready nodes --all --timeout=300s
 
 .PHONY: kind-down
 kind-down: ## Delete the local kind cluster

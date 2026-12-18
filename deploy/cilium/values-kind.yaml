@@ -1,0 +1,8 @@
+# Cilium on kind: enforces Kubernetes NetworkPolicy for range isolation.
+# See https://docs.cilium.io/en/stable/installation/kind/
+image:
+  pullPolicy: IfNotPresent
+ipam:
+  mode: kubernetes
+operator:
+  replicas: 1

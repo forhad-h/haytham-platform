@@ -23,13 +23,13 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 
 | Plan | Title | Phase | Status |
 |---|---|---|---|
-| 00 | Monorepo scaffold, tooling, CI | 1 | in review |
-| 01 | First range slice: per-team DVWA on kind | 1 | next |
+| 00 | Monorepo scaffold, tooling, CI | 1 | done |
+| 01 | First range slice: per-team DVWA on kind | 1 | in review |
 | 02 | Web dashboard v0 (launch, watch, tear down) | 1 | planned |
 | 03 | Range access gateway | 1 | planned |
 | 04 | Identity: Keycloak, users, teams, roles | 1 | planned |
 | 05 | Durable run lifecycle on Temporal | 1 | planned |
-| 06 | Cilium networking and isolation suite | 1 | planned |
+| 06 | Cilium policies, flow visibility and isolation suite | 1 | planned |
 | 07 | In-browser terminal (xterm.js) | 1 | planned |
 | 08 | KubeVirt VM hosts and noVNC console | 1 | planned |
 | 09 | Scenario format v1 and OCI packaging | 2 | planned |
@@ -84,16 +84,18 @@ namespace, and another call removes it.
 - Go orchestrator (`haytham-orchestrator serve`) with a REST API: list scenarios, create run, get run,
   delete run. Provisioning runs in a goroutine for now (Temporal replaces it in Plan 05).
 - Per run: a namespace labelled with run, team and scenario; ResourceQuota and LimitRange; Pod Security
-  `baseline`; NetworkPolicies that deny all ingress and egress by default, then allow traffic inside the
+  `baseline` and the RuntimeDefault seccomp profile; NetworkPolicies that deny all ingress and egress by default, then allow traffic inside the
   namespace and DNS; workloads without service-account tokens.
 - Run store: in-memory for dev, Postgres when `DATABASE_URL` is set.
+- Cilium as the cluster CNI (`make kind-up`), because kind's default CNI did not enforce the egress rules.
 - CI job that creates a kind cluster, launches DVWA through the API, checks it answers from inside its own
   namespace, checks a pod in another namespace cannot reach it, then tears the run down.
 
 **Acceptance.** Unit tests (fake Kubernetes client), Postgres store tests against a real Postgres, and the kind
 e2e job all pass. Deleting a run removes its namespace.
 
-**Not in this plan.** Cilium, KubeVirt, Temporal, auth, a UI.
+**Not in this plan.** Cilium-specific policies (CiliumNetworkPolicy, L7, Hubble), KubeVirt, Temporal, auth, a UI, and running the orchestrator inside the
+cluster (it runs beside the cluster with a kubeconfig; in-cluster RBAC comes with the Helm chart in Plan 03).
 
 ### Plan 02 — Web dashboard v0
 
@@ -132,13 +134,16 @@ run status driven by workflow state.
 **Acceptance.** Killing the orchestrator mid-provision and restarting it completes the run; expired runs are torn
 down automatically.
 
-### Plan 06 — Cilium networking and isolation suite
+### Plan 06 — Cilium policies, flow visibility and isolation suite
 
-**Deliverables.** kind config with Cilium as CNI; CiliumNetworkPolicy equivalents of the Plan 01 policies
-(including L7 rules where useful); an isolation test suite that probes every pair of team namespaces and the
-platform namespaces; Hubble flow export for later telemetry.
+Cilium is already the CNI from Plan 01 (kind's default CNI let range pods reach the internet despite a
+default-deny egress policy, so it is not a usable fallback).
 
-**Acceptance.** Isolation suite green on Cilium; the same suite still green on kindnet for the fallback path.
+**Deliverables.** CiliumNetworkPolicy equivalents of the Plan 01 policies (including L7 and FQDN rules where
+scenarios need them); an isolation test suite that probes every pair of team namespaces and the platform
+namespaces; Hubble enabled with flow export for later telemetry.
+
+**Acceptance.** Isolation suite green; Hubble shows dropped cross-team flows.
 
 ### Plan 07 — In-browser terminal
 

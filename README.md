@@ -43,15 +43,32 @@ Development follows the numbered plans in [design/build-roadmap.md](design/build
 
 ### Getting started
 
-Requirements: Go 1.24+, Node.js 20+, Docker, [kind](https://kind.sigs.k8s.io) and `kubectl`.
+Requirements: Go 1.25+, Node.js 20+, Docker, [kind](https://kind.sigs.k8s.io), `kubectl` and `helm`.
 
 ```bash
 make help                       # list targets
 make check                      # lint, test and build Go and web (what CI runs)
 make run                        # orchestrator API on :8080 (GET /healthz)
 make web-install && make web-dev
-make kind-up                    # local Kubernetes cluster for ranges
+make kind-up                    # local Kubernetes cluster for ranges, with Cilium
 ```
+
+### Launch a range (Plan 01)
+
+With the kind cluster up and `make run` in another terminal (set `DATABASE_URL` to keep runs in Postgres;
+without it they live in memory):
+
+```bash
+# launch DVWA for a team; the response has the run id and its namespace
+curl -s -X POST localhost:8080/v1/runs -d '{"scenario":"dvwa","team_id":"'$(uuidgen)'"}'
+curl -s localhost:8080/v1/runs/<run-id>          # pending -> running
+kubectl -n <namespace> port-forward svc/dvwa 4280:80   # then open http://localhost:4280/setup.php
+curl -s -X DELETE localhost:8080/v1/runs/<run-id>   # tear the range down
+```
+
+Each run gets its own namespace with default-deny NetworkPolicies (only traffic inside the range and DNS are
+allowed), a ResourceQuota, Pod Security `baseline`, and no service-account tokens in workloads.
+`scripts/e2e-kind.sh` checks all of this on a real cluster and runs in CI.
 
 ---
 

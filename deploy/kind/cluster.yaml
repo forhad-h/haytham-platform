@@ -1,9 +1,12 @@
 # Local development cluster for Ibn al-Haytham.
-# kindnet (kind >= v0.24) enforces Kubernetes NetworkPolicy, which the per-team isolation relies on.
-# Cilium replaces it in Plan 06 of design/build-roadmap.md.
+# The default CNI is disabled and Cilium is installed instead (`make kind-up`), because range isolation
+# depends on NetworkPolicy egress rules being enforced. kind's built-in kindnet let range pods reach the
+# internet despite a default-deny egress policy (seen in CI on PR #2).
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: haytham-dev
+networking:
+  disableDefaultCNI: true
 nodes:
   - role: control-plane
   - role: worker

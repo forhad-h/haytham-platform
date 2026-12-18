@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM golang:1.24 AS build
+FROM golang:1.25 AS build
 WORKDIR /src
 COPY go.mod go.sum* ./
 RUN go mod download
@@ -12,6 +12,8 @@ RUN CGO_ENABLED=0 go build -trimpath \
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/haytham-orchestrator /haytham-orchestrator
+COPY scenarios /scenarios
+ENV HAYTHAM_SCENARIOS=/scenarios
 USER nonroot:nonroot
 EXPOSE 8080
 ENTRYPOINT ["/haytham-orchestrator", "serve"]

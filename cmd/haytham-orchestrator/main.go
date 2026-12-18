@@ -13,7 +13,15 @@ import (
 	"syscall"
 	"time"
 
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/tools/clientcmd"
+
 	"github.com/forhad-h/haytham-platform/internal/api"
+	"github.com/forhad-h/haytham-platform/internal/orchestrator"
+	"github.com/forhad-h/haytham-platform/internal/rangeprov"
+	"github.com/forhad-h/haytham-platform/internal/scenario"
+	"github.com/forhad-h/haytham-platform/internal/store"
+	"github.com/forhad-h/haytham-platform/internal/store/postgres"
 	"github.com/forhad-h/haytham-platform/internal/version"
 )
 
@@ -42,6 +50,9 @@ func run(args []string) error {
 func serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("addr", envOr("HAYTHAM_ADDR", ":8080"), "listen address")
+	scenariosDir := fs.String("scenarios", envOr("HAYTHAM_SCENARIOS", "scenarios"), "directory of scenario definitions")
+	kubeconfig := fs.String("kubeconfig", "", "path to a kubeconfig (default: $KUBECONFIG, ~/.kube/config, then in-cluster)")
+	databaseURL := fs.String("database-url", os.Getenv("DATABASE_URL"), "Postgres URL; runs are kept in memory when empty")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -50,9 +61,36 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	catalog, err := scenario.LoadDir(*scenariosDir)
+	if err != nil {
+		return fmt.Errorf("load scenarios: %w", err)
+	}
+
+	var st store.Store = store.NewMemory()
+	if *databaseURL != "" {
+		pg, err := postgres.Open(ctx, *databaseURL)
+		if err != nil {
+			return fmt.Errorf("open database: %w", err)
+		}
+		defer pg.Close()
+		st = pg
+	} else {
+		log.Warn("DATABASE_URL not set; runs are kept in memory and lost on restart")
+	}
+
+	kube, err := kubeClient(*kubeconfig)
+	if err != nil {
+		return fmt.Errorf("kubernetes client: %w", err)
+	}
+	mgr, err := orchestrator.New(ctx, st, rangeprov.New(kube, log), catalog, log)
+	if err != nil {
+		return err
+	}
+	defer mgr.Close()
+
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log),
+		Handler:           api.New(log, mgr),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -74,6 +112,18 @@ func serve(args []string) error {
 		defer cancel()
 		return httpSrv.Shutdown(shutdownCtx)
 	}
+}
+
+func kubeClient(path string) (kubernetes.Interface, error) {
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
+	if path != "" {
+		rules.ExplicitPath = path
+	}
+	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{}).ClientConfig()
+	if err != nil {
+		return nil, err
+	}
+	return kubernetes.NewForConfig(cfg)
 }
 
 func envOr(key, fallback string) string {
