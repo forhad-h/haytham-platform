@@ -56,3 +56,6 @@ secrets/
 *.vdi
 *.iso
 .puku/
+
+# Go build output
+bin/

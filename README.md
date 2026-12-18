@@ -5,7 +5,7 @@
 **200+ host vulnerable networks in <10 minutes. MITRE ATT&CK-aligned.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Status: In Design](https://img.shields.io/badge/Status-In%20Design-blueviolet)](#-repository-status)
+[![Status: In Design](https://img.shields.io/badge/Status-In%20Design-blueviolet)](#repository-status)
 [![Stack: K8s · KubeVirt · Cilium · Caldera](https://img.shields.io/badge/Stack-K8s%20%C2%B7%20KubeVirt%20%C2%B7%20Cilium%20%C2%B7%20Caldera-0078D4)](#-technology-stack)
 [![Defense + Commercial](https://img.shields.io/badge/Domain-Defense%20%2B%20Commercial-success)](#-use-cases)
 
@@ -24,6 +24,34 @@ Ibn al-Haytham is a **cloud-native cyber range** that spins up 200+ host vulnera
 This mirrors the **NSA Persistent Cyber Training Environment (PCTE), NATO Locked Shields, and commercial platforms (RangeForce, Cyberbit)** — built as open, self-hostable software.
 
 **Dual-use**: Cyber Mission Force training, PCTE-style DoD programs (defense) + enterprise SOC certification, university cyber curriculum, and penetration testing firm infrastructure (commercial).
+
+---
+
+## Repository Status
+
+Development follows the numbered plans in [design/build-roadmap.md](design/build-roadmap.md).
+
+| Path | What lives there |
+|---|---|
+| `cmd/haytham-orchestrator` | Range orchestration API (Go) |
+| `internal/` | Go packages for the orchestrator |
+| `web/` | Instructor and trainee web app (Next.js 14 + TypeScript) |
+| `db/migrations/` | Postgres schema migrations |
+| `deploy/` | kind cluster config now, Helm charts later |
+| `scenarios/` | Scenario definitions (vulnerable hosts, objectives, ATT&CK techniques) |
+| `design/` | Build roadmap and design decisions |
+
+### Getting started
+
+Requirements: Go 1.24+, Node.js 20+, Docker, [kind](https://kind.sigs.k8s.io) and `kubectl`.
+
+```bash
+make help                       # list targets
+make check                      # lint, test and build Go and web (what CI runs)
+make run                        # orchestrator API on :8080 (GET /healthz)
+make web-install && make web-dev
+make kind-up                    # local Kubernetes cluster for ranges
+```
 
 ---
 

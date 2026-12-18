@@ -1,0 +1,306 @@
+# Ibn al-Haytham — Build Roadmap
+
+This file turns the six phases in the [README](../README.md#9-implementation-roadmap-16-week-mvp-after-al-idrisi-and-ibn-majid)
+into numbered, pull-request-sized plans. Each plan lists its scope, what it delivers, and the checks that
+must pass before it is merged. Plans are ordered so that a working vertical slice (launch DVWA for one team,
+isolated, then tear it down) exists after Plan 01, and every later plan extends something that already runs.
+
+## Ground rules
+
+- **Stands on its own.** The README assumes the streaming and observability foundations of
+  [al-Idrisi](https://github.com/forhad-h/idrisi-platform) and [Ibn Majid](https://github.com/forhad-h/majid-platform)
+  are already running. They are not yet, so Haytham ships its own minimal versions and marks the points where it
+  can later reuse theirs (see [Reuse points](#reuse-points)).
+- **One plan, one PR** (a large plan may split into a, b, … PRs). A plan is done when CI is green and its
+  acceptance checks pass.
+- **kind first, cloud later.** Every plan must run on a laptop kind cluster. Pieces that need nested
+  virtualisation or kernel features kind lacks (KubeVirt VMs, OVS) say so and gate their e2e tests behind a flag.
+- **Isolation is a test, not a promise.** Any plan that touches networking adds or extends the cross-team
+  isolation tests.
+- **Decisions are written down** in `design/adr/` when a plan departs from the README stack.
+
+## Status
+
+| Plan | Title | Phase | Status |
+|---|---|---|---|
+| 00 | Monorepo scaffold, tooling, CI | 1 | in review |
+| 01 | First range slice: per-team DVWA on kind | 1 | next |
+| 02 | Web dashboard v0 (launch, watch, tear down) | 1 | planned |
+| 03 | Range access gateway | 1 | planned |
+| 04 | Identity: Keycloak, users, teams, roles | 1 | planned |
+| 05 | Durable run lifecycle on Temporal | 1 | planned |
+| 06 | Cilium networking and isolation suite | 1 | planned |
+| 07 | In-browser terminal (xterm.js) | 1 | planned |
+| 08 | KubeVirt VM hosts and noVNC console | 1 | planned |
+| 09 | Scenario format v1 and OCI packaging | 2 | planned |
+| 10 | Multi-host topologies (Juice Shop + API + DB) | 2 | planned |
+| 11 | Routed segments: VyOS / Open vSwitch | 2 | planned |
+| 12 | Background traffic generator | 2 | planned |
+| 13 | Fast cold start and scale benchmark | 2 | planned |
+| 14 | Platform observability | x | planned |
+| 15 | Caldera adversary emulation | 3 | planned |
+| 16 | Atomic Red Team and technique selection | 3 | planned |
+| 17 | Adversary playbooks and attack chains | 3 | planned |
+| 18 | Range telemetry pipeline | 4 | planned |
+| 19 | Host and network IDS (Wazuh, Suricata, Sigma) | 4 | planned |
+| 20 | Real-time scoring engine | 4 | planned |
+| 21 | ML behavioural anomaly detection | 4 | planned |
+| 22 | Detection review UI and ATT&CK coverage | 4 | planned |
+| 23 | Visual scenario editor and objective wizard | 5 | planned |
+| 24 | Scenario versioning, import/export, marketplace | 5 | planned |
+| 25 | Session recording, replay and annotations | 6 | planned |
+| 26 | Live view and after-action reports | 6 | planned |
+| 27 | Platform hardening and supply chain | x | planned |
+
+---
+
+## Phase 1 — Platform skeleton
+
+### Plan 00 — Monorepo scaffold, tooling, CI
+
+**Scope.** Directory layout, build tooling, linting and CI for the languages the platform uses first.
+
+**Deliverables.**
+- Layout: `cmd/` and `internal/` (Go module `github.com/forhad-h/haytham-platform`), `web/` (Next.js 14 +
+  TypeScript), `db/migrations/`, `deploy/` (kind config now, Helm later), `scenarios/`, `design/`.
+- `Makefile` as the single entry point: `make lint`, `make test`, `make build`, `make web-*`, `make kind-up`.
+- Go: `golangci-lint` config, `go test -race`, a version-stamped orchestrator binary with `/healthz`.
+- Web: ESLint, `tsc --noEmit`, `next build`.
+- GitHub Actions CI running the Go and web jobs on every PR and on `main`.
+- Python (FastAPI) is **not** scaffolded yet: the first Python service is the ML scorer in Plan 21, and its
+  tooling (uv, ruff, pytest) arrives with it rather than as an empty placeholder.
+
+**Acceptance.** `make lint test build` and `make web-lint web-typecheck web-build` pass locally and in CI.
+
+### Plan 01 — First range slice: per-team DVWA on kind
+
+**Scope.** The smallest end-to-end range: an API call launches DVWA for one team inside its own isolated
+namespace, and another call removes it.
+
+**Deliverables.**
+- Migrations for `scenarios` and `runs` (README §8), with a small embedded migrator. `events`, `detections`
+  and `scoring_components` wait for Plan 18–20, together with TimescaleDB.
+- Scenario definition for DVWA in `scenarios/dvwa/` (hosts, images, ports, objectives, ATT&CK IDs).
+- Go orchestrator (`haytham-orchestrator serve`) with a REST API: list scenarios, create run, get run,
+  delete run. Provisioning runs in a goroutine for now (Temporal replaces it in Plan 05).
+- Per run: a namespace labelled with run, team and scenario; ResourceQuota and LimitRange; Pod Security
+  `baseline`; NetworkPolicies that deny all ingress and egress by default, then allow traffic inside the
+  namespace and DNS; workloads without service-account tokens.
+- Run store: in-memory for dev, Postgres when `DATABASE_URL` is set.
+- CI job that creates a kind cluster, launches DVWA through the API, checks it answers from inside its own
+  namespace, checks a pod in another namespace cannot reach it, then tears the run down.
+
+**Acceptance.** Unit tests (fake Kubernetes client), Postgres store tests against a real Postgres, and the kind
+e2e job all pass. Deleting a run removes its namespace.
+
+**Not in this plan.** Cilium, KubeVirt, Temporal, auth, a UI.
+
+### Plan 02 — Web dashboard v0
+
+**Scope.** A first instructor and trainee view on top of the Plan 01 API.
+
+**Deliverables.** Scenario list; launch run for a team; run status with live polling; tear down; trainee page
+showing their run and how to reach it. shadcn/ui + Tailwind. The Go API serves the UI directly; the README's
+Node.js + Fastify layer is added only if a backend-for-frontend becomes necessary (ADR).
+
+**Acceptance.** Playwright smoke test against a mocked API in CI; manual run against kind documented.
+
+### Plan 03 — Range access gateway
+
+**Scope.** Trainees reach the services in their range from the browser without `kubectl port-forward`.
+
+**Deliverables.** A `haytham-access` namespace with an ingress controller; per-run routes
+(`<run>.range.localhost`) created by the orchestrator; NetworkPolicy allowing ingress to a run only from the
+gateway; the route goes away at teardown.
+
+**Acceptance.** kind e2e reaches DVWA through the gateway; a second team's route cannot reach the first
+team's namespace.
+
+### Plan 04 — Identity: Keycloak, users, teams, roles
+
+**Deliverables.** Keycloak in dev (Helm or compose); OIDC login in the web app; `users`, `teams`,
+`team_members` tables; instructor and trainee roles enforced in the API; trainees see only their team's runs.
+
+**Acceptance.** API tests for each role; e2e login flow against a dev Keycloak.
+
+### Plan 05 — Durable run lifecycle on Temporal
+
+**Deliverables.** Temporal dev server; workflows for provision, teardown, expiry (TTL from
+`duration_minutes`) and pause/resume (scale to zero); orchestrator becomes a Temporal client and worker;
+run status driven by workflow state.
+
+**Acceptance.** Killing the orchestrator mid-provision and restarting it completes the run; expired runs are torn
+down automatically.
+
+### Plan 06 — Cilium networking and isolation suite
+
+**Deliverables.** kind config with Cilium as CNI; CiliumNetworkPolicy equivalents of the Plan 01 policies
+(including L7 rules where useful); an isolation test suite that probes every pair of team namespaces and the
+platform namespaces; Hubble flow export for later telemetry.
+
+**Acceptance.** Isolation suite green on Cilium; the same suite still green on kindnet for the fallback path.
+
+### Plan 07 — In-browser terminal
+
+**Deliverables.** xterm.js terminal in the trainee page attached to an attacker box (Kali-style container) in
+the run's namespace, over a WebSocket proxied by the orchestrator using the Kubernetes exec API; per-session
+audit log.
+
+**Acceptance.** e2e opens a terminal and runs `curl` against DVWA from the attacker box.
+
+### Plan 08 — KubeVirt VM hosts and noVNC console
+
+**Deliverables.** KubeVirt install (software emulation on kind, KVM in cloud); scenario hosts of kind `vm`
+(containerDisk images such as Metasploitable); noVNC console through the gateway.
+
+**Acceptance.** A VM host boots and is reachable from the attacker box. Needs a runner with `/dev/kvm` or
+long timeouts under emulation; the e2e job is gated behind a label until such a runner exists.
+
+---
+
+## Phase 2 — Multi-host scenarios
+
+### Plan 09 — Scenario format v1 and OCI packaging
+
+**Deliverables.** Versioned scenario schema (hosts, networks/subnets, links, objectives, flags) with JSON
+Schema validation; `haytham scenario push/pull` storing scenarios as OCI artifacts (ORAS) in any registry;
+`network_topology` and `objectives` columns filled from it.
+
+### Plan 10 — Multi-host topologies
+
+**Deliverables.** Juice Shop + vulnerable REST API (DVRestaurant) + database scenario; subnets mapped to
+labelled pod groups with policy between segments (DMZ → app → data).
+
+**Acceptance.** e2e confirms the allowed paths work and the forbidden ones are blocked.
+
+### Plan 11 — Routed segments: VyOS / Open vSwitch
+
+**Deliverables.** Multus for secondary networks, OVS bridges, VyOS router VMs so scenarios can teach routing,
+firewalling and pivoting. Depends on Plan 08.
+
+### Plan 12 — Background traffic generator
+
+**Deliverables.** A Go traffic agent driven by a Markov chain of user actions (browse, log in, search, upload)
+with per-scenario profiles; `tc` for latency/jitter/loss; optional `tcpreplay` of pcaps.
+
+**Acceptance.** Traffic is visible in the target's logs at the configured rate; generator pods respect quotas.
+
+### Plan 13 — Fast cold start and scale benchmark
+
+**Deliverables.** Image pre-pull DaemonSet, warm pools of idle hosts, parallel provisioning; a benchmark
+command that reports time-to-ready for N hosts.
+
+**Acceptance.** 50 hosts ready in under 10 minutes on a 3-node kind cluster; cloud target of 200 hosts in under
+10 minutes documented with the measured number.
+
+### Plan 14 — Platform observability (cross-cutting)
+
+**Deliverables.** OpenTelemetry in the orchestrator (traces, metrics, logs); Prometheus + Grafana + Loki +
+Tempo dashboards for provisioning latency, active runs and errors. This is the platform's own health, separate
+from range telemetry. Reuse point: if al-Idrisi's observability stack is running by then, point the OTLP
+exporter at it instead of deploying a second copy.
+
+---
+
+## Phase 3 — Adversary emulation
+
+### Plan 15 — Caldera adversary emulation
+
+**Deliverables.** Caldera deployed per run (or shared with per-run operations); Sandcat agents injected into
+target hosts; orchestrator API to start an operation against a run.
+
+### Plan 16 — Atomic Red Team and technique selection
+
+**Deliverables.** Atomic Red Team runner inside targets; technique catalogue from ATT&CK; API and UI to pick
+techniques for a scenario; `mitre_techniques` populated.
+
+### Plan 17 — Adversary playbooks and attack chains
+
+**Deliverables.** Playbook format for recon → exploit → lateral movement → exfil chains; Sliver or Metasploit
+as an optional advanced framework.
+
+---
+
+## Phase 4 — Detection and scoring
+
+### Plan 18 — Range telemetry pipeline
+
+**Deliverables.** `events` hypertable (TimescaleDB) and indexes from README §8; collectors (osquery, Falco,
+Hubble/Suricata eve.json) → Kafka (Redpanda in dev) → event store; `is_attacker` tagging from the adversary
+engine. Reuse point: this is where al-Idrisi's Kafka ingestion and Ibn Majid's streaming are meant to plug in.
+Haytham ships its own minimal pipeline behind a `Sink` interface so it can switch to theirs without changing
+collectors.
+
+### Plan 19 — Host and network IDS
+
+**Deliverables.** Wazuh manager + agents, Suricata per run, Sigma rule import and conversion; `detections`
+table filled from alerts.
+
+### Plan 20 — Real-time scoring engine
+
+**Deliverables.** Go rules engine reading events and detections, writing `scoring_components` and
+`runs.score`; objectives and flags; a load test.
+
+**Acceptance.** p95 scoring latency under 500 ms during a 200-host simulated event load.
+
+### Plan 21 — ML behavioural anomaly detection
+
+**Deliverables.** First Python service (FastAPI + scikit-learn) scoring event windows; trained on
+CICIDS2017 / NSL-KDD and on background-traffic captures from Plan 12; Python tooling (uv, ruff, pytest) added
+to CI.
+
+### Plan 22 — Detection review UI and ATT&CK coverage
+
+**Deliverables.** False-positive flagging UI that updates `is_true_positive`; ATT&CK Navigator layer export and
+an in-app coverage heatmap.
+
+---
+
+## Phase 5 — Instructor UX and marketplace
+
+### Plan 23 — Visual scenario editor and objective wizard
+
+**Deliverables.** Drag-and-drop topology canvas producing scenario format v1; objective wizard ("capture the
+flag", "detect technique T…"); no YAML needed.
+
+### Plan 24 — Scenario versioning, import/export, marketplace
+
+**Deliverables.** Scenario versions, OCI import/export, a public catalogue with browse, rate and share.
+
+---
+
+## Phase 6 — Live streaming and replay
+
+### Plan 25 — Session recording, replay and annotations
+
+**Deliverables.** Terminal and console session recording, event timeline replay (ClickHouse or OpenObserve),
+instructor annotations on the timeline.
+
+### Plan 26 — Live view and after-action reports
+
+**Deliverables.** WebRTC live view of trainee sessions; after-action report PDF with charts; whiteboard and
+course-of-action tools.
+
+---
+
+## Cross-cutting
+
+### Plan 27 — Platform hardening and supply chain
+
+**Deliverables.** Trivy and Grype scans in CI, Sigstore signing of images and scenario artifacts, OPA/Gatekeeper
+policies for range namespaces (no privileged pods, no host mounts, image allow-list), Falco on the platform
+namespaces, Vault for secrets.
+
+## Reuse points
+
+| Haytham need | Own minimal version (when) | Can later reuse |
+|---|---|---|
+| Event streaming | Redpanda/Kafka in dev (Plan 18) | Ibn Majid streaming |
+| Ingestion and storage | Collectors → Postgres/TimescaleDB (Plan 18) | al-Idrisi Kafka ingestion; H3 + PostGIS for geo-tagged range assets if geographic scenarios appear |
+| Platform observability | OTel + Prometheus/Grafana (Plan 14) | al-Idrisi observability stack |
+
+## Running environments
+
+- **Local / CI:** kind. Containers only; Cilium from Plan 06; KubeVirt only under software emulation.
+- **Cloud:** EKS (or any conformant cluster with nested virtualisation or bare-metal nodes) for KubeVirt and
+  scale tests. Terraform and Cluster API arrive when the first cloud environment is needed, not before.
