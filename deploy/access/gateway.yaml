@@ -1,0 +1,136 @@
+# Range access gateway (Plan 03): Traefik in the haytham-access namespace, watching only Ingresses of
+# class "haytham-access". The orchestrator creates one Ingress per run (<run>.range.localhost); each
+# range admits traffic from these pods, and only on ports its scenario marks `expose: true`.
+#
+# On kind the Service is a NodePort on 30080, which deploy/kind/cluster.yaml maps to port 80 on the host,
+# so http://<run>.range.localhost/ works from the browser (*.localhost resolves to 127.0.0.1).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: haytham-access
+  labels:
+    app.kubernetes.io/part-of: haytham
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: haytham-access
+spec:
+  controller: traefik.io/ingress-controller
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: haytham-gateway
+  namespace: haytham-access
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: haytham-gateway
+rules:
+  - apiGroups: [""]
+    resources: [services, endpoints, secrets]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, ingressclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses/status]
+    verbs: [update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: haytham-gateway
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: haytham-gateway
+subjects:
+  - kind: ServiceAccount
+    name: haytham-gateway
+    namespace: haytham-access
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: haytham-gateway
+  namespace: haytham-access
+  labels:
+    app.kubernetes.io/name: haytham-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: haytham-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: haytham-gateway
+    spec:
+      serviceAccountName: haytham-gateway
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: traefik
+          image: docker.io/library/traefik:v3.5
+          args:
+            - --entryPoints.web.address=:8000
+            - --entryPoints.traefik.address=:9000
+            - --ping=true
+            - --ping.entryPoint=traefik
+            - --providers.kubernetesingress=true
+            - --providers.kubernetesingress.ingressclass=haytham-access
+            - --log.level=INFO
+            - --accesslog=true
+          ports:
+            - name: web
+              containerPort: 8000
+            - name: admin
+              containerPort: 9000
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: admin
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: admin
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: haytham-gateway
+  namespace: haytham-access
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: haytham-gateway
+  ports:
+    - name: web
+      port: 80
+      targetPort: web
+      nodePort: 30080

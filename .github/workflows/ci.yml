@@ -70,6 +70,8 @@ jobs:
           wait: 0s
       - name: Install Cilium
         run: make cilium-install
+      - name: Install access gateway
+        run: make access-install
       - name: Build orchestrator
         run: make build
       - name: Start orchestrator
@@ -88,7 +90,8 @@ jobs:
         if: failure()
         run: |
           kubectl get ns --show-labels
-          kubectl get all,networkpolicy,events -A | grep -E 'range-|e2e-|NAMESPACE' || true
+          kubectl get all,networkpolicy,ingress,events -A | grep -E 'range-|e2e-|haytham-|NAMESPACE' || true
+          kubectl -n haytham-access logs deploy/haytham-gateway --tail=100 || true
 
   web:
     name: Web (lint, typecheck, build)
@@ -114,6 +117,14 @@ jobs:
         with:
           name: playwright-report
           path: web/playwright-report
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: make helm-lint
 
   image:
     name: Orchestrator image

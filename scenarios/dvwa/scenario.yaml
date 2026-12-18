@@ -29,6 +29,7 @@ hosts:
     ports:
       - name: http
         port: 80
+        expose: true
     env:
       - name: DB_SERVER
         value: dvwa-db

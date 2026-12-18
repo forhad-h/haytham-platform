@@ -43,6 +43,8 @@ type Manager struct {
 	log          *slog.Logger
 	ReadyTimeout time.Duration
 	Now          func() time.Time
+	// Gateway turns a running run into the URLs trainees open. Zero means no gateway routes.
+	Gateway rangeprov.Gateway
 
 	baseCtx context.Context
 	cancel  context.CancelFunc
@@ -182,11 +184,35 @@ func (m *Manager) fail(run store.Run, reason string, log *slog.Logger) {
 
 // Get returns one run.
 func (m *Manager) Get(ctx context.Context, id uuid.UUID) (store.Run, error) {
-	return m.store.GetRun(ctx, id)
+	r, err := m.store.GetRun(ctx, id)
+	if err != nil {
+		return r, err
+	}
+	return m.withAccess(r), nil
 }
 
 // List returns all runs, newest first.
-func (m *Manager) List(ctx context.Context) ([]store.Run, error) { return m.store.ListRuns(ctx) }
+func (m *Manager) List(ctx context.Context) ([]store.Run, error) {
+	runs, err := m.store.ListRuns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range runs {
+		runs[i] = m.withAccess(runs[i])
+	}
+	return runs, nil
+}
+
+// withAccess adds the gateway URLs to a running run.
+func (m *Manager) withAccess(r store.Run) store.Run {
+	if r.Status != store.StatusRunning {
+		return r
+	}
+	if sc, ok := m.catalog[r.ScenarioSlug]; ok {
+		r.Access = m.Gateway.AccessPoints(r.ID, sc)
+	}
+	return r
+}
 
 // Teardown removes a run's range. The run is marked completed once its namespace is gone. A run that
 // failed is torn down too, so its leftovers are cleaned up, and keeps its failed status.

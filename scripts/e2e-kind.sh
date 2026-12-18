@@ -5,12 +5,14 @@
 #   2. DVWA answers from inside team A's namespace.
 #   3. DVWA cannot be reached from team B's namespace or from an unrelated namespace.
 #   4. Team A's range cannot reach the internet.
-#   5. Tearing the runs down removes their namespaces.
+#   5. Each run is reachable through the access gateway at its own host name, and only there (Plan 03).
+#   6. Tearing the runs down removes their namespaces and their gateway routes.
 #
 # Requires: curl, jq, kubectl pointed at the cluster, and the orchestrator listening on $HAYTHAM_API.
 set -euo pipefail
 
 API=${HAYTHAM_API:-http://127.0.0.1:8080}
+GATEWAY_ADDR=${GATEWAY_ADDR:-127.0.0.1:80}
 CURL_IMAGE=${CURL_IMAGE:-curlimages/curl:8.11.1}
 READY_TIMEOUT=${READY_TIMEOUT:-600}
 OUTSIDER_NS=e2e-outsider
@@ -101,6 +103,66 @@ expect_reached "$(probe "$OUTSIDER_NS" probe-control https://kubernetes.default.
 log "The range cannot reach the internet"
 expect_blocked "$(probe "$NS_A" probe-egress https://example.com)" "team A -> internet"
 
+# gateway HOSTNAME PATH -> prints the HTTP status the gateway returns for that host name
+gateway() {
+  local host=$1 path=$2
+  curl -s -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$host:${GATEWAY_ADDR##*:}:${GATEWAY_ADDR%:*}" \
+    "http://$host:${GATEWAY_ADDR##*:}$path" || true
+}
+
+# wait_gateway HOSTNAME PATH WANT -> waits up to 60s for the gateway to answer WANT
+wait_gateway() {
+  local code=""
+  for ((i = 0; i < 60; i += 2)); do
+    code=$(gateway "$1" "$2")
+    [[ $code == "$3" ]] && { echo "   ok: http://$1$2 -> $code"; return 0; }
+    sleep 2
+  done
+  fail "http://$1$2 through the gateway: expected $3, got $code"
+}
+
+log "Each range is reachable through the access gateway"
+URL_A=$(api "$API/v1/runs/$RUN_A" | jq -r '.access[0].url')
+URL_B=$(api "$API/v1/runs/$RUN_B" | jq -r '.access[0].url')
+[[ $URL_A == http://*.range.localhost/ && $URL_B == http://*.range.localhost/ && $URL_A != "$URL_B" ]] ||
+  fail "unexpected access URLs: $URL_A $URL_B"
+HOST_A=${URL_A#http://}; HOST_A=${HOST_A%/}
+HOST_B=${URL_B#http://}; HOST_B=${HOST_B%/}
+echo "   team A: $URL_A"
+echo "   team B: $URL_B"
+wait_gateway "$HOST_A" /login.php 200
+wait_gateway "$HOST_B" /login.php 200
+[[ $(gateway "unknown.range.localhost" /login.php) == 404 ]] || fail "unknown host name was routed"
+echo "   ok: unknown host names get 404"
+kubectl -n "$NS_A" get ingress gateway -o jsonpath='{.spec.rules[*].host}' | grep -q "$HOST_A" || fail "run A's route is missing"
+[[ -z $(kubectl -n "$NS_A" get ingress gateway -o jsonpath='{.spec.rules[*].http.paths[*].backend.service.name}' | tr ' ' '\n' | grep -vx dvwa) ]] ||
+  fail "run A's route points at something other than its dvwa service"
+echo "   ok: run A's route only targets its own dvwa service"
+
+log "The gateway reaches only exposed ports, and ranges cannot use the gateway"
+# A pod carrying the gateway's labels may reach DVWA on port 80 but not the database, which the scenario
+# does not expose. (haytham-access enforces Pod Security "restricted", hence the security context.)
+gateway_probe() {
+  local name=$1 url=$2 phase="" code
+  kubectl -n haytham-access run "$name" --image="$CURL_IMAGE" --restart=Never --quiet \
+    --labels=app.kubernetes.io/name=haytham-gateway \
+    --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"'"$name"'","image":"'"$CURL_IMAGE"'","command":["curl","-sS","-o","/dev/null","--connect-timeout","5","--max-time","10","'"$url"'"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' \
+    >/dev/null
+  for ((i = 0; i < 180; i += 2)); do
+    phase=$(kubectl -n haytham-access get pod "$name" -o jsonpath='{.status.phase}' 2>/dev/null || true)
+    [[ $phase == Succeeded || $phase == Failed ]] && break
+    sleep 2
+  done
+  code=$(kubectl -n haytham-access get pod "$name" -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}' 2>/dev/null || true)
+  echo "   [haytham-access/$name] $url -> phase=$phase exit=${code:-?} $(kubectl -n haytham-access logs "$name" 2>&1 | tr '\n' ' ')" >&2
+  kubectl -n haytham-access delete pod "$name" --wait=false >/dev/null 2>&1 || true
+  echo "${code:-unknown}"
+}
+expect_reached "$(gateway_probe gw-probe-web "http://dvwa.$NS_A.svc.cluster.local/login.php")" "gateway -> team A's DVWA"
+DB_CODE=$(gateway_probe gw-probe-db "http://dvwa-db.$NS_A.svc.cluster.local:3306/")
+expect_blocked "$DB_CODE" "gateway -> team A's database"
+expect_blocked "$(probe "$NS_B" probe-via-gateway "http://haytham-gateway.haytham-access.svc.cluster.local/login.php")" "team B range -> access gateway"
+
 log "Tearing the runs down"
 api -X DELETE "$API/v1/runs/$RUN_A" >/dev/null
 api -X DELETE "$API/v1/runs/$RUN_B" >/dev/null
@@ -112,6 +174,8 @@ for ns in "$NS_A" "$NS_B"; do
   fi
 done
 echo "   ok: namespaces removed"
+wait_gateway "$HOST_A" /login.php 404
+echo "   ok: run A's route is gone"
 kubectl delete namespace "$OUTSIDER_NS" --wait=false >/dev/null
 
 log "PASS"

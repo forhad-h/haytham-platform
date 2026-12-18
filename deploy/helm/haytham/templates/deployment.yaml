@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-orchestrator
+  labels: {{- include "haytham.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "haytham.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "haytham.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}-orchestrator
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: orchestrator
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --addr=:8080
+            - --access-domain={{ .Values.access.domain }}
+            - --access-scheme={{ .Values.access.scheme }}
+            - --access-port={{ .Values.access.port }}
+            - --access-ingress-class={{ .Values.access.ingressClass }}
+            - --access-namespace={{ .Values.access.namespace }}
+          env:
+            {{- if .Values.databaseURLSecret.name }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.databaseURLSecret.name }}
+                  key: {{ .Values.databaseURLSecret.key }}
+            {{- else if .Values.databaseURL }}
+            - name: DATABASE_URL
+              value: {{ .Values.databaseURL | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

@@ -26,7 +26,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 00 | Monorepo scaffold, tooling, CI | 1 | done |
 | 01 | First range slice: per-team DVWA on kind | 1 | done |
 | 02 | Web dashboard v0 (launch, watch, tear down) | 1 | done |
-| 03 | Range access gateway | 1 | planned |
+| 03 | Range access gateway | 1 | done |
 | 04 | Identity: Keycloak, users, teams, roles | 1 | planned |
 | 05 | Durable run lifecycle on Temporal | 1 | planned |
 | 06 | Cilium policies, flow visibility and isolation suite | 1 | planned |
@@ -122,6 +122,17 @@ gateway; the route goes away at teardown.
 
 **Acceptance.** kind e2e reaches DVWA through the gateway; a second team's route cannot reach the first
 team's namespace.
+
+**As built.** The gateway is Traefik v3 (`deploy/access/gateway.yaml`, `make access-install`) watching only
+Ingresses of class `haytham-access`; ingress-nginx was retired upstream, so it was not used. On kind it is a
+NodePort that `deploy/kind/cluster.yaml` maps to host port 80. Scenario ports opt in with `expose: true`.
+Each run gets an Ingress with `<run>.range.localhost` for its first exposed port and
+`<host>-<port>.<run>.range.localhost` for every exposed port, and one NetworkPolicy per exposed host that
+admits only the gateway pods on that host's exposed ports. Runs report these URLs in `access` and the
+dashboard links them. The orchestrator Helm chart (`deploy/helm/haytham`, linted in CI) carries the in-cluster
+RBAC and puts the dashboard on `haytham.localhost`. The kind e2e checks both teams through the gateway, that
+the gateway reaches DVWA but not the unexposed database, that a range cannot use the gateway, and that a
+route disappears with its run.
 
 ### Plan 04 — Identity: Keycloak, users, teams, roles
 

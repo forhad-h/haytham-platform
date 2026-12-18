@@ -61,6 +61,8 @@ type Host struct {
 type Port struct {
 	Name string `json:"name"`
 	Port int32  `json:"port"`
+	// Expose makes the port reachable from trainees' browsers through the access gateway (HTTP only).
+	Expose bool `json:"expose,omitempty"`
 }
 
 // EnvVar is an environment variable set on the host's container.
