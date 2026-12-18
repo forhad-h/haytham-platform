@@ -7,6 +7,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -30,23 +34,75 @@ type Server struct {
 	log  *slog.Logger
 	runs Runs
 	mux  *http.ServeMux
+	opts Options
+}
+
+// Options configure optional parts of the server.
+type Options struct {
+	// WebDir, when set, is a directory of static files (the exported dashboard) served at /.
+	WebDir string
+	// CORSOrigin, when set, is allowed to call the API from a browser (for `next dev`).
+	CORSOrigin string
 }
 
 // New builds a Server with all routes registered.
-func New(log *slog.Logger, runs Runs) *Server {
+func New(log *slog.Logger, runs Runs, opts ...Options) *Server {
 	s := &Server{log: log, runs: runs, mux: http.NewServeMux()}
+	if len(opts) > 0 {
+		s.opts = opts[0]
+	}
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /v1/scenarios", s.handleScenarios)
 	s.mux.HandleFunc("GET /v1/runs", s.handleListRuns)
 	s.mux.HandleFunc("POST /v1/runs", s.handleCreateRun)
 	s.mux.HandleFunc("GET /v1/runs/{id}", s.handleGetRun)
 	s.mux.HandleFunc("DELETE /v1/runs/{id}", s.handleDeleteRun)
+	if s.opts.WebDir != "" {
+		s.mux.Handle("GET /", staticFiles(s.opts.WebDir))
+	}
 	return s
 }
 
 // ServeHTTP implements http.Handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if o := s.opts.CORSOrigin; o != "" && r.Header.Get("Origin") == o {
+		h := w.Header()
+		h.Set("Access-Control-Allow-Origin", o)
+		h.Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+		h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		h.Add("Vary", "Origin")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
 	s.mux.ServeHTTP(w, r)
+}
+
+// staticFiles serves the exported dashboard. Unknown paths get the export's 404 page.
+func staticFiles(dir string) http.Handler {
+	fs := http.FileServer(http.Dir(dir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/") {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
+		name := filepath.Join(dir, filepath.FromSlash(path.Clean("/"+r.URL.Path)))
+		if info, err := os.Stat(name); err != nil || (info.IsDir() && !exists(filepath.Join(name, "index.html"))) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			if b, err := os.ReadFile(filepath.Join(dir, "404.html")); err == nil {
+				_, _ = w.Write(b)
+			}
+			return
+		}
+		fs.ServeHTTP(w, r)
+	})
+}
+
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -86,15 +142,27 @@ func (s *Server) handleScenarios(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
+	var team uuid.UUID
+	if v := r.URL.Query().Get("team_id"); v != "" {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "team_id must be a UUID")
+			return
+		}
+		team = id
+	}
 	runs, err := s.runs.List(r.Context())
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
-	if runs == nil {
-		runs = []store.Run{}
+	out := make([]store.Run, 0, len(runs))
+	for _, run := range runs {
+		if team == uuid.Nil || run.TeamID == team {
+			out = append(out, run)
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"runs": runs})
+	writeJSON(w, http.StatusOK, map[string]any{"runs": out})
 }
 
 type createRunRequest struct {

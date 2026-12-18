@@ -1,0 +1,82 @@
+// Typed client for the orchestrator API (internal/api). The UI is served by the orchestrator itself,
+// so requests go to the same origin unless NEXT_PUBLIC_HAYTHAM_API points elsewhere (for `next dev`).
+
+export type RunStatus = "pending" | "running" | "paused" | "completed" | "failed";
+
+export interface Objective {
+  id: string;
+  description: string;
+  points: number;
+}
+
+export interface Scenario {
+  slug: string;
+  name: string;
+  description?: string;
+  difficulty: string;
+  category: string;
+  duration_minutes: number;
+  mitre_techniques: string[] | null;
+  objectives: Objective[];
+  hosts: string[];
+}
+
+export interface AccessPoint {
+  host: string;
+  port: string;
+  url: string;
+}
+
+export interface Run {
+  id: string;
+  scenario_id: string;
+  scenario: string;
+  team_id: string;
+  status: RunStatus;
+  status_reason?: string;
+  created_at: string;
+  started_at?: string;
+  ended_at?: string;
+  expires_at?: string;
+  score: number;
+  cluster_namespace?: string;
+  access?: AccessPoint[];
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const base = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/, "");
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(base + path, {
+    ...init,
+    headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+    cache: "no-store",
+  });
+  const text = await res.text();
+  const body = text ? JSON.parse(text) : {};
+  if (!res.ok) {
+    throw new ApiError(res.status, body.error ?? `${res.status} ${res.statusText}`);
+  }
+  return body as T;
+}
+
+export const api = {
+  scenarios: () => request<{ scenarios: Scenario[] }>("/v1/scenarios").then((b) => b.scenarios),
+  runs: (teamId?: string) =>
+    request<{ runs: Run[] }>("/v1/runs" + (teamId ? `?team_id=${encodeURIComponent(teamId)}` : "")).then((b) => b.runs),
+  run: (id: string) => request<Run>(`/v1/runs/${encodeURIComponent(id)}`),
+  launch: (scenario: string, teamId: string) =>
+    request<Run>("/v1/runs", { method: "POST", body: JSON.stringify({ scenario, team_id: teamId }) }),
+  teardown: (id: string) => request<Run>(`/v1/runs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+};
+
+/** Runs that still hold (or are about to hold) a range. */
+export const isActive = (r: Run) => r.status === "pending" || r.status === "running" || r.status === "paused";

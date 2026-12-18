@@ -8,6 +8,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -125,5 +128,68 @@ func TestRunErrors(t *testing.T) {
 		if rec.Code != c.want {
 			t.Errorf("%s %s %v = %d %v, want %d", c.method, c.path, c.body, rec.Code, body, c.want)
 		}
+	}
+}
+
+func TestListRunsByTeam(t *testing.T) {
+	srv, m, slug := newServer(t)
+	teamA, teamB := uuid.NewString(), uuid.NewString()
+	for _, team := range []string{teamA, teamA, teamB} {
+		if rec, body := do(t, srv, http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "team_id": team}); rec.Code != http.StatusAccepted {
+			t.Fatalf("create = %d %v", rec.Code, body)
+		}
+	}
+	m.Wait()
+	_, body := do(t, srv, http.MethodGet, "/v1/runs?team_id="+teamA, nil)
+	if runs, _ := body["runs"].([]any); len(runs) != 2 {
+		t.Fatalf("team A runs = %v", body)
+	}
+	if rec, _ := do(t, srv, http.MethodGet, "/v1/runs?team_id=nope", nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad team filter = %d", rec.Code)
+	}
+}
+
+func TestServesDashboard(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "index.html"), []byte("<h1>dashboard</h1>"), 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "404.html"), []byte("missing"), 0o600)
+	_ = os.Mkdir(filepath.Join(dir, "run"), 0o700)
+	_ = os.WriteFile(filepath.Join(dir, "run", "index.html"), []byte("run page"), 0o600)
+
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	sc := storetest.Scenario()
+	m, err := orchestrator.New(context.Background(), store.NewMemory(), readyRanges{}, scenario.Catalog{sc.Slug: sc}, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Close)
+	srv := New(log, m, Options{WebDir: dir, CORSOrigin: "http://localhost:3000"})
+
+	for path, want := range map[string]struct {
+		code int
+		body string
+	}{
+		"/":           {200, "dashboard"},
+		"/run/?id=x":  {200, "run page"},
+		"/nope/":      {404, "missing"},
+		"/etc/hosts":  {404, "missing"},
+		"/v1/unknown": {404, "not found"},
+	} {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != want.code || !strings.Contains(rec.Body.String(), want.body) {
+			t.Errorf("GET %s = %d %q, want %d containing %q", path, rec.Code, rec.Body.String(), want.code, want.body)
+		}
+	}
+	if rec, body := do(t, srv, http.MethodGet, "/v1/scenarios", nil); rec.Code != http.StatusOK || body["scenarios"] == nil {
+		t.Errorf("API behind static files = %d", rec.Code)
+	}
+
+	req := httptest.NewRequest(http.MethodOptions, "/v1/runs", nil)
+	req.Header.Set("Origin", "http://localhost:3000")
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "http://localhost:3000" {
+		t.Errorf("CORS preflight = %d %v", rec.Code, rec.Header())
 	}
 }

@@ -24,8 +24,8 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | Plan | Title | Phase | Status |
 |---|---|---|---|
 | 00 | Monorepo scaffold, tooling, CI | 1 | done |
-| 01 | First range slice: per-team DVWA on kind | 1 | in review |
-| 02 | Web dashboard v0 (launch, watch, tear down) | 1 | planned |
+| 01 | First range slice: per-team DVWA on kind | 1 | done |
+| 02 | Web dashboard v0 (launch, watch, tear down) | 1 | done |
 | 03 | Range access gateway | 1 | planned |
 | 04 | Identity: Keycloak, users, teams, roles | 1 | planned |
 | 05 | Durable run lifecycle on Temporal | 1 | planned |
@@ -106,6 +106,11 @@ showing their run and how to reach it. shadcn/ui + Tailwind. The Go API serves t
 Node.js + Fastify layer is added only if a backend-for-frontend becomes necessary (ADR).
 
 **Acceptance.** Playwright smoke test against a mocked API in CI; manual run against kind documented.
+
+**As built.** Next.js static export (`output: "export"`) served by `haytham-orchestrator serve --web-dir`, so
+the UI and API share one origin and no Node server runs in production. Pages: instructor dashboard (`/`),
+run detail (`/run/?id=`), trainee view (`/trainee/?team=`). Until Plan 04 a team is identified by its UUID.
+`GET /v1/runs?team_id=` filters by team. Manual steps: [docs/running-locally.md](../docs/running-locally.md).
 
 ### Plan 03 — Range access gateway
 

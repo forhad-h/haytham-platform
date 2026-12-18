@@ -68,9 +68,21 @@ web-typecheck: ## Type-check the web app
 web-build: ## Build the web app
 	cd web && npm run build
 
+.PHONY: web-e2e
+web-e2e: ## Playwright smoke test of the exported dashboard against a mocked API (run web-build first)
+	cd web && npm run test:e2e
+
 .PHONY: web-dev
-web-dev: ## Run the web app in dev mode
-	cd web && npm run dev
+web-dev: ## Run the web app in dev mode against a local orchestrator (make run-web-dev in another shell)
+	cd web && NEXT_PUBLIC_HAYTHAM_API=http://127.0.0.1:8080 npm run dev
+
+.PHONY: run-web
+run-web: web-build ## Run the orchestrator serving the exported dashboard at http://127.0.0.1:8080
+	go run ./cmd/haytham-orchestrator serve --addr 127.0.0.1:8080 --web-dir web/out
+
+.PHONY: run-web-dev
+run-web-dev: ## Run the orchestrator with CORS open to `make web-dev`
+	go run ./cmd/haytham-orchestrator serve --addr 127.0.0.1:8080 --cors-origin http://localhost:3000
 
 ## ---- Local cluster ----
 
@@ -98,4 +110,4 @@ check: lint test build web-lint web-typecheck web-build ## Everything CI runs, e
 
 .PHONY: clean
 clean: ## Remove build output
-	rm -rf $(BIN_DIR) web/.next
+	rm -rf $(BIN_DIR) web/.next web/out
