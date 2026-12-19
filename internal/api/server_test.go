@@ -34,12 +34,27 @@ func newServer(t *testing.T) (*Server, *orchestrator.Manager, string) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	sc := storetest.Scenario()
-	m, err := orchestrator.New(context.Background(), store.NewMemory(), readyRanges{}, scenario.Catalog{sc.Slug: sc}, log)
+	st := store.NewMemory()
+	m, err := orchestrator.New(context.Background(), st, readyRanges{}, scenario.Catalog{sc.Slug: sc}, log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Close)
-	return New(log, m), m, sc.Slug
+	srv := New(log, m, st)
+	teamA, teamB = newTeam(t, st), newTeam(t, st)
+	return srv, m, sc.Slug
+}
+
+// teamA and teamB are teams that exist in the store of the latest newServer.
+var teamA, teamB string
+
+func newTeam(t *testing.T, st store.Identity) string {
+	t.Helper()
+	team, err := st.CreateTeam(context.Background(), "team-"+uuid.NewString()[:8])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return team.ID.String()
 }
 
 func do(t *testing.T, h http.Handler, method, path string, body any) (*httptest.ResponseRecorder, map[string]any) {
@@ -75,7 +90,7 @@ func TestScenarios(t *testing.T) {
 func TestRunLifecycle(t *testing.T) {
 	srv, m, slug := newServer(t)
 
-	rec, body := do(t, srv, http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "team_id": uuid.NewString()})
+	rec, body := do(t, srv, http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "team_id": teamA})
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("create = %d %v", rec.Code, body)
 	}
@@ -115,7 +130,8 @@ func TestRunErrors(t *testing.T) {
 		body         any
 		want         int
 	}{
-		{http.MethodPost, "/v1/runs", map[string]any{"scenario": "nope", "team_id": uuid.NewString()}, http.StatusUnprocessableEntity},
+		{http.MethodPost, "/v1/runs", map[string]any{"scenario": "nope", "team_id": teamA}, http.StatusUnprocessableEntity},
+		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "team_id": uuid.NewString()}, http.StatusUnprocessableEntity},
 		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug}, http.StatusUnprocessableEntity},
 		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "team_id": "x"}, http.StatusBadRequest},
 		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "extra": 1}, http.StatusBadRequest},
@@ -133,7 +149,6 @@ func TestRunErrors(t *testing.T) {
 
 func TestListRunsByTeam(t *testing.T) {
 	srv, m, slug := newServer(t)
-	teamA, teamB := uuid.NewString(), uuid.NewString()
 	for _, team := range []string{teamA, teamA, teamB} {
 		if rec, body := do(t, srv, http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "team_id": team}); rec.Code != http.StatusAccepted {
 			t.Fatalf("create = %d %v", rec.Code, body)
@@ -158,12 +173,13 @@ func TestServesDashboard(t *testing.T) {
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	sc := storetest.Scenario()
-	m, err := orchestrator.New(context.Background(), store.NewMemory(), readyRanges{}, scenario.Catalog{sc.Slug: sc}, log)
+	st := store.NewMemory()
+	m, err := orchestrator.New(context.Background(), st, readyRanges{}, scenario.Catalog{sc.Slug: sc}, log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Close)
-	srv := New(log, m, Options{WebDir: dir, CORSOrigin: "http://localhost:3000"})
+	srv := New(log, m, st, Options{WebDir: dir, CORSOrigin: "http://localhost:3000"})
 
 	for path, want := range map[string]struct {
 		code int

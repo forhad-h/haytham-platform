@@ -62,6 +62,7 @@ type Store interface {
 	GetRun(ctx context.Context, id uuid.UUID) (Run, error)
 	ListRuns(ctx context.Context) ([]Run, error)
 	UpdateRun(ctx context.Context, r Run) error
+	Identity
 }
 
 // Memory is a Store kept in process memory, for development and tests.
@@ -69,11 +70,17 @@ type Memory struct {
 	mu        sync.Mutex
 	scenarios map[string]uuid.UUID
 	runs      map[uuid.UUID]Run
+	users     map[uuid.UUID]User
+	teams     map[uuid.UUID]Team
+	members   map[uuid.UUID]map[uuid.UUID]bool // team -> users
 }
 
 // NewMemory returns an empty in-memory store.
 func NewMemory() *Memory {
-	return &Memory{scenarios: map[string]uuid.UUID{}, runs: map[uuid.UUID]Run{}}
+	return &Memory{
+		scenarios: map[string]uuid.UUID{}, runs: map[uuid.UUID]Run{},
+		users: map[uuid.UUID]User{}, teams: map[uuid.UUID]Team{}, members: map[uuid.UUID]map[uuid.UUID]bool{},
+	}
 }
 
 // SyncScenario implements Store.

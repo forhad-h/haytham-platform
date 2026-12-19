@@ -31,10 +31,11 @@ type Runs interface {
 
 // Server is the orchestrator HTTP API.
 type Server struct {
-	log  *slog.Logger
-	runs Runs
-	mux  *http.ServeMux
-	opts Options
+	log   *slog.Logger
+	runs  Runs
+	ident store.Identity
+	mux   *http.ServeMux
+	opts  Options
 }
 
 // Options configure optional parts of the server.
@@ -43,20 +44,30 @@ type Options struct {
 	WebDir string
 	// CORSOrigin, when set, is allowed to call the API from a browser (for `next dev`).
 	CORSOrigin string
+	// Auth configures authentication; the zero value turns it off.
+	Auth Auth
 }
 
 // New builds a Server with all routes registered.
-func New(log *slog.Logger, runs Runs, opts ...Options) *Server {
-	s := &Server{log: log, runs: runs, mux: http.NewServeMux()}
+func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Server {
+	s := &Server{log: log, runs: runs, ident: ident, mux: http.NewServeMux()}
 	if len(opts) > 0 {
 		s.opts = opts[0]
 	}
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
-	s.mux.HandleFunc("GET /v1/scenarios", s.handleScenarios)
-	s.mux.HandleFunc("GET /v1/runs", s.handleListRuns)
-	s.mux.HandleFunc("POST /v1/runs", s.handleCreateRun)
-	s.mux.HandleFunc("GET /v1/runs/{id}", s.handleGetRun)
-	s.mux.HandleFunc("DELETE /v1/runs/{id}", s.handleDeleteRun)
+	s.mux.HandleFunc("GET /v1/config", s.handleConfig)
+	s.mux.HandleFunc("GET /v1/me", s.authenticated(s.handleMe))
+	s.mux.HandleFunc("GET /v1/scenarios", s.authenticated(s.handleScenarios))
+	s.mux.HandleFunc("GET /v1/runs", s.authenticated(s.handleListRuns))
+	s.mux.HandleFunc("POST /v1/runs", s.instructor(s.handleCreateRun))
+	s.mux.HandleFunc("GET /v1/runs/{id}", s.authenticated(s.handleGetRun))
+	s.mux.HandleFunc("DELETE /v1/runs/{id}", s.instructor(s.handleDeleteRun))
+	s.mux.HandleFunc("GET /v1/teams", s.authenticated(s.handleListTeams))
+	s.mux.HandleFunc("POST /v1/teams", s.instructor(s.handleCreateTeam))
+	s.mux.HandleFunc("GET /v1/teams/{id}", s.authenticated(s.handleGetTeam))
+	s.mux.HandleFunc("POST /v1/teams/{id}/members", s.instructor(s.handleAddMember))
+	s.mux.HandleFunc("DELETE /v1/teams/{id}/members/{user}", s.instructor(s.handleRemoveMember))
+	s.mux.HandleFunc("GET /v1/users", s.instructor(s.handleListUsers))
 	if s.opts.WebDir != "" {
 		s.mux.Handle("GET /", staticFiles(s.opts.WebDir))
 	}
@@ -156,9 +167,10 @@ func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	p := principalFrom(r.Context())
 	out := make([]store.Run, 0, len(runs))
 	for _, run := range runs {
-		if team == uuid.Nil || run.TeamID == team {
+		if (team == uuid.Nil || run.TeamID == team) && p.CanSeeTeam(run.TeamID) {
 			out = append(out, run)
 		}
 	}
@@ -172,11 +184,17 @@ type createRunRequest struct {
 
 func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 	var req createRunRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+	if !decode(w, r, &req) {
 		return
+	}
+	if req.TeamID != uuid.Nil {
+		if _, err := s.ident.GetTeam(r.Context(), req.TeamID); errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusUnprocessableEntity, "unknown team")
+			return
+		} else if err != nil {
+			s.internalError(w, err)
+			return
+		}
 	}
 	run, err := s.runs.Launch(r.Context(), req.Scenario, req.TeamID)
 	switch {
@@ -196,6 +214,9 @@ func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run, err := s.runs.Get(r.Context(), id)
+	if err == nil && !principalFrom(r.Context()).CanSeeTeam(run.TeamID) {
+		err = store.ErrNotFound // do not reveal other teams' runs
+	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "run not found")

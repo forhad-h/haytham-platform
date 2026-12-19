@@ -105,6 +105,19 @@ cilium-install: ## Install Cilium into the current cluster and wait for nodes to
 	kubectl -n kube-system rollout status daemonset/cilium --timeout=300s
 	kubectl wait --for=condition=Ready nodes --all --timeout=300s
 
+.PHONY: keycloak-up
+keycloak-up: ## Start the dev Keycloak (realm haytham; users instructor1, trainee1, trainee2) on :8180
+	docker compose -f deploy/keycloak/compose.yaml up -d
+
+.PHONY: keycloak-down
+keycloak-down: ## Stop the dev Keycloak
+	docker compose -f deploy/keycloak/compose.yaml down
+
+.PHONY: run-web-oidc
+run-web-oidc: web-build ## Run orchestrator + dashboard with Keycloak login (make keycloak-up first)
+	go run ./cmd/haytham-orchestrator serve --addr 127.0.0.1:8080 --web-dir web/out \
+		--auth oidc --oidc-issuer http://localhost:8180/realms/haytham
+
 .PHONY: kind-down
 kind-down: ## Delete the local kind cluster
 	kind delete cluster --name $(KIND_CLUSTER)

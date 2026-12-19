@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import "./globals.css";
 import { SiteHeader } from "@/components/site-header";
+import { AuthGate, AuthProvider } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Ibn al-Haytham Cyber Range",
@@ -13,8 +14,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body className="min-h-screen">
-        <SiteHeader />
-        <main className="container py-8">{children}</main>
+        <AuthProvider>
+          <SiteHeader />
+          <main className="container py-8">
+            <AuthGate>{children}</AuthGate>
+          </main>
+        </AuthProvider>
       </body>
     </html>
   );
