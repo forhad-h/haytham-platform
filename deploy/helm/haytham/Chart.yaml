@@ -1,0 +1,6 @@
+apiVersion: v2
+name: haytham
+description: Ibn al-Haytham cyber range orchestrator and dashboard
+type: application
+version: 0.1.0
+appVersion: "dev"

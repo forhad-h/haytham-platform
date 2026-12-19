@@ -9,4 +9,11 @@ networking:
   disableDefaultCNI: true
 nodes:
   - role: control-plane
+    # The access gateway's NodePort (deploy/access/gateway.yaml) on host port 80, so trainees open
+    # http://<run>.range.localhost/ in the browser.
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 80
+        listenAddress: "127.0.0.1"
+        protocol: TCP
   - role: worker

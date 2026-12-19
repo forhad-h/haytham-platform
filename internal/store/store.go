@@ -43,6 +43,15 @@ type Run struct {
 	EndedAt      *time.Time `json:"ended_at,omitempty"`
 	Score        int        `json:"score"`
 	Namespace    string     `json:"cluster_namespace,omitempty"`
+	// Access is filled in for running runs from the scenario and gateway settings; it is not stored.
+	Access []AccessPoint `json:"access,omitempty"`
+}
+
+// AccessPoint is a URL through which trainees reach one exposed service of a run.
+type AccessPoint struct {
+	Host string `json:"host"`
+	Port string `json:"port"`
+	URL  string `json:"url"`
 }
 
 // Store persists scenarios and runs.

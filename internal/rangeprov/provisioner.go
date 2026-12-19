@@ -23,9 +23,11 @@ type Provisioner struct {
 	Client       kubernetes.Interface
 	Log          *slog.Logger
 	PollInterval time.Duration
+	// Gateway, when enabled, gives each run a route on the shared access gateway.
+	Gateway Gateway
 }
 
-// New returns a Provisioner that polls every two seconds.
+// New returns a Provisioner that polls every two seconds and creates no gateway routes.
 func New(client kubernetes.Interface, log *slog.Logger) *Provisioner {
 	return &Provisioner{Client: client, Log: log, PollInterval: 2 * time.Second}
 }
@@ -45,6 +47,13 @@ func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scena
 			return ns, fmt.Errorf("create network policy %s: %w", np.Name, err)
 		}
 	}
+	if p.Gateway.Enabled() {
+		for _, np := range p.Gateway.BuildGatewayPolicies(t, sc) {
+			if _, err := cs.NetworkingV1().NetworkPolicies(ns).Create(ctx, np, metav1.CreateOptions{}); ignoreExists(err) != nil {
+				return ns, fmt.Errorf("create network policy %s: %w", np.Name, err)
+			}
+		}
+	}
 	if _, err := cs.CoreV1().ResourceQuotas(ns).Create(ctx, BuildResourceQuota(t, sc), metav1.CreateOptions{}); ignoreExists(err) != nil {
 		return ns, fmt.Errorf("create resource quota: %w", err)
 	}
@@ -62,6 +71,11 @@ func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scena
 		}
 		if _, err := cs.AppsV1().Deployments(ns).Create(ctx, dep, metav1.CreateOptions{}); ignoreExists(err) != nil {
 			return ns, fmt.Errorf("create deployment %s: %w", h.Name, err)
+		}
+	}
+	if ing := p.Gateway.BuildIngress(t, sc); ing != nil {
+		if _, err := cs.NetworkingV1().Ingresses(ns).Create(ctx, ing, metav1.CreateOptions{}); ignoreExists(err) != nil {
+			return ns, fmt.Errorf("create gateway route: %w", err)
 		}
 	}
 	p.Log.Info("range provisioned", "namespace", ns, "scenario", sc.Slug, "hosts", len(sc.Hosts))

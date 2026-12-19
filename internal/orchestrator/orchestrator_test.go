@@ -155,3 +155,30 @@ func TestTeardownWhileProvisioning(t *testing.T) {
 		t.Fatalf("torn down = %v", f.tornDown)
 	}
 }
+
+func TestRunningRunListsGatewayAccess(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeRanges{ready: make(chan struct{})}
+	m, sc := newManager(t, f)
+	sc.Hosts[0].Ports[0].Expose = true
+	m.catalog[sc.Slug] = sc
+	m.Gateway = rangeprov.DefaultGateway()
+
+	run, err := m.Launch(ctx, sc.Slug, uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := status(t, m, run.ID); len(r.Access) != 0 {
+		t.Fatalf("pending run has access %v", r.Access)
+	}
+	close(f.ready)
+	m.Wait()
+	r := status(t, m, run.ID)
+	if r.Status != store.StatusRunning || len(r.Access) != 2 {
+		t.Fatalf("running run = %+v", r)
+	}
+	list, _ := m.List(ctx)
+	if len(list[0].Access) != 2 {
+		t.Fatalf("listed run access = %v", list[0].Access)
+	}
+}

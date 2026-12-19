@@ -90,6 +90,12 @@ run-web-dev: ## Run the orchestrator with CORS open to `make web-dev`
 kind-up: ## Create the local kind cluster with Cilium as its CNI
 	kind get clusters | grep -qx $(KIND_CLUSTER) || kind create cluster --name $(KIND_CLUSTER) --config deploy/kind/cluster.yaml
 	$(MAKE) cilium-install
+	$(MAKE) access-install
+
+.PHONY: access-install
+access-install: ## Install the range access gateway (routes <run>.range.localhost to each run)
+	kubectl apply -f deploy/access/gateway.yaml
+	kubectl -n haytham-access rollout status deployment/haytham-gateway --timeout=300s
 
 .PHONY: cilium-install
 cilium-install: ## Install Cilium into the current cluster and wait for nodes to be ready
@@ -102,6 +108,11 @@ cilium-install: ## Install Cilium into the current cluster and wait for nodes to
 .PHONY: kind-down
 kind-down: ## Delete the local kind cluster
 	kind delete cluster --name $(KIND_CLUSTER)
+
+.PHONY: helm-lint
+helm-lint: ## Lint and render the orchestrator Helm chart
+	helm lint deploy/helm/haytham
+	helm template haytham deploy/helm/haytham >/dev/null
 
 ## ---- Aggregate ----
 

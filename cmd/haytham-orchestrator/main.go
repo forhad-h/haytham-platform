@@ -55,6 +55,12 @@ func serve(args []string) error {
 	databaseURL := fs.String("database-url", os.Getenv("DATABASE_URL"), "Postgres URL; runs are kept in memory when empty")
 	webDir := fs.String("web-dir", os.Getenv("HAYTHAM_WEB_DIR"), "directory of the exported dashboard (web/out) to serve at /; empty serves only the API")
 	corsOrigin := fs.String("cors-origin", os.Getenv("HAYTHAM_CORS_ORIGIN"), "browser origin allowed to call the API, e.g. http://localhost:3000 for `next dev`")
+	gw := rangeprov.DefaultGateway()
+	fs.StringVar(&gw.Domain, "access-domain", envOr("HAYTHAM_ACCESS_DOMAIN", gw.Domain), "domain for per-run gateway routes (<run>.<domain>); empty disables routes")
+	fs.StringVar(&gw.Scheme, "access-scheme", envOr("HAYTHAM_ACCESS_SCHEME", gw.Scheme), "scheme trainees use to reach the gateway")
+	fs.IntVar(&gw.Port, "access-port", gw.Port, "port trainees use to reach the gateway")
+	fs.StringVar(&gw.IngressClass, "access-ingress-class", gw.IngressClass, "IngressClass of the access gateway")
+	fs.StringVar(&gw.Namespace, "access-namespace", gw.Namespace, "namespace the access gateway runs in")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -84,10 +90,13 @@ func serve(args []string) error {
 	if err != nil {
 		return fmt.Errorf("kubernetes client: %w", err)
 	}
-	mgr, err := orchestrator.New(ctx, st, rangeprov.New(kube, log), catalog, log)
+	prov := rangeprov.New(kube, log)
+	prov.Gateway = gw
+	mgr, err := orchestrator.New(ctx, st, prov, catalog, log)
 	if err != nil {
 		return err
 	}
+	mgr.Gateway = gw
 	defer mgr.Close()
 
 	httpSrv := &http.Server{

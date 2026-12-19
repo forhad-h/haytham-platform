@@ -1,0 +1,32 @@
+image:
+  repository: haytham-orchestrator
+  tag: dev
+  pullPolicy: IfNotPresent
+
+# Postgres connection string. Leave empty to keep runs in memory (dev only), or name an existing
+# Secret key that holds it.
+databaseURL: ""
+databaseURLSecret:
+  name: ""
+  key: DATABASE_URL
+
+# The shared access gateway (deploy/access/gateway.yaml) that routes trainees to their ranges.
+access:
+  domain: range.localhost
+  scheme: http
+  port: 80
+  ingressClass: haytham-access
+  namespace: haytham-access
+
+# Dashboard and API on the gateway, e.g. http://haytham.localhost/
+ingress:
+  enabled: true
+  host: haytham.localhost
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
