@@ -27,6 +27,10 @@ spec:
             - --access-port={{ .Values.access.port }}
             - --access-ingress-class={{ .Values.access.ingressClass }}
             - --access-namespace={{ .Values.access.namespace }}
+            {{- if .Values.temporal.address }}
+            - --temporal-address={{ .Values.temporal.address }}
+            - --temporal-namespace={{ .Values.temporal.namespace }}
+            {{- end }}
           env:
             {{- if .Values.databaseURLSecret.name }}
             - name: DATABASE_URL

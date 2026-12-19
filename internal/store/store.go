@@ -41,6 +41,7 @@ type Run struct {
 	CreatedAt    time.Time  `json:"created_at"`
 	StartedAt    *time.Time `json:"started_at,omitempty"`
 	EndedAt      *time.Time `json:"ended_at,omitempty"`
+	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
 	Score        int        `json:"score"`
 	Namespace    string     `json:"cluster_namespace,omitempty"`
 	// Access is filled in for running runs from the scenario and gateway settings; it is not stored.

@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -23,10 +25,13 @@ import (
 // Runs is the run lifecycle the API exposes. *orchestrator.Manager implements it.
 type Runs interface {
 	Scenarios() []scenario.Scenario
-	Launch(ctx context.Context, slug string, team uuid.UUID) (store.Run, error)
+	// Launch starts a run; duration zero means the scenario's own duration.
+	Launch(ctx context.Context, slug string, team uuid.UUID, duration time.Duration) (store.Run, error)
 	Get(ctx context.Context, id uuid.UUID) (store.Run, error)
 	List(ctx context.Context) ([]store.Run, error)
 	Teardown(ctx context.Context, id uuid.UUID) (store.Run, error)
+	Pause(ctx context.Context, id uuid.UUID) (store.Run, error)
+	Resume(ctx context.Context, id uuid.UUID) (store.Run, error)
 }
 
 // Server is the orchestrator HTTP API.
@@ -62,6 +67,8 @@ func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Se
 	s.mux.HandleFunc("POST /v1/runs", s.instructor(s.handleCreateRun))
 	s.mux.HandleFunc("GET /v1/runs/{id}", s.authenticated(s.handleGetRun))
 	s.mux.HandleFunc("DELETE /v1/runs/{id}", s.instructor(s.handleDeleteRun))
+	s.mux.HandleFunc("POST /v1/runs/{id}/pause", s.instructor(s.handleRunAction(Runs.Pause)))
+	s.mux.HandleFunc("POST /v1/runs/{id}/resume", s.instructor(s.handleRunAction(Runs.Resume)))
 	s.mux.HandleFunc("GET /v1/teams", s.authenticated(s.handleListTeams))
 	s.mux.HandleFunc("POST /v1/teams", s.instructor(s.handleCreateTeam))
 	s.mux.HandleFunc("GET /v1/teams/{id}", s.authenticated(s.handleGetTeam))
@@ -180,6 +187,8 @@ func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
 type createRunRequest struct {
 	Scenario string    `json:"scenario"`
 	TeamID   uuid.UUID `json:"team_id"`
+	// DurationMinutes overrides the scenario's duration (1 to 1440).
+	DurationMinutes int `json:"duration_minutes,omitempty"`
 }
 
 func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
@@ -196,9 +205,10 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	run, err := s.runs.Launch(r.Context(), req.Scenario, req.TeamID)
+	run, err := s.runs.Launch(r.Context(), req.Scenario, req.TeamID, time.Duration(req.DurationMinutes)*time.Minute)
 	switch {
-	case errors.Is(err, orchestrator.ErrUnknownScenario), errors.Is(err, orchestrator.ErrInvalidTeam):
+	case errors.Is(err, orchestrator.ErrUnknownScenario), errors.Is(err, orchestrator.ErrInvalidTeam),
+		errors.Is(err, orchestrator.ErrInvalidDuration):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case err != nil:
 		s.internalError(w, err)
@@ -242,6 +252,29 @@ func (s *Server) handleDeleteRun(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 	default:
 		writeJSON(w, http.StatusAccepted, run)
+	}
+}
+
+// handleRunAction serves pause and resume.
+func (s *Server) handleRunAction(action func(Runs, context.Context, uuid.UUID) (store.Run, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := parseID(w, r)
+		if !ok {
+			return
+		}
+		run, err := action(s.runs, r.Context(), id)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			writeError(w, http.StatusNotFound, "run not found")
+		case errors.Is(err, orchestrator.ErrNotSupported):
+			writeError(w, http.StatusNotImplemented, err.Error())
+		case errors.Is(err, orchestrator.ErrBadState), errors.Is(err, orchestrator.ErrRunEnded):
+			writeError(w, http.StatusConflict, fmt.Sprintf("run is %s: %v", run.Status, err))
+		case err != nil:
+			s.internalError(w, err)
+		default:
+			writeJSON(w, http.StatusAccepted, run)
+		}
 	}
 }
 

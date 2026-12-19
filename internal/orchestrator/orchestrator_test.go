@@ -77,7 +77,7 @@ func TestLaunchReachesRunningThenCompleted(t *testing.T) {
 	close(f.ready)
 	m, sc := newManager(t, f)
 
-	run, err := m.Launch(ctx, sc.Slug, uuid.New())
+	run, err := m.Launch(ctx, sc.Slug, uuid.New(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,10 +107,10 @@ func TestLaunchReachesRunningThenCompleted(t *testing.T) {
 
 func TestLaunchValidation(t *testing.T) {
 	m, sc := newManager(t, &fakeRanges{ready: make(chan struct{})})
-	if _, err := m.Launch(context.Background(), "nope", uuid.New()); !errors.Is(err, ErrUnknownScenario) {
+	if _, err := m.Launch(context.Background(), "nope", uuid.New(), 0); !errors.Is(err, ErrUnknownScenario) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := m.Launch(context.Background(), sc.Slug, uuid.Nil); !errors.Is(err, ErrInvalidTeam) {
+	if _, err := m.Launch(context.Background(), sc.Slug, uuid.Nil, 0); !errors.Is(err, ErrInvalidTeam) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -118,7 +118,7 @@ func TestLaunchValidation(t *testing.T) {
 func TestProvisionFailureMarksRunFailed(t *testing.T) {
 	f := &fakeRanges{ready: make(chan struct{}), provisionErr: errors.New("quota exceeded")}
 	m, sc := newManager(t, f)
-	run, _ := m.Launch(context.Background(), sc.Slug, uuid.New())
+	run, _ := m.Launch(context.Background(), sc.Slug, uuid.New(), 0)
 	m.Wait()
 	got := status(t, m, run.ID)
 	if got.Status != store.StatusFailed || got.StatusReason == "" || got.EndedAt == nil {
@@ -130,7 +130,7 @@ func TestReadyTimeoutMarksRunFailed(t *testing.T) {
 	f := &fakeRanges{ready: make(chan struct{})}
 	m, sc := newManager(t, f)
 	m.ReadyTimeout = 50 * time.Millisecond
-	run, _ := m.Launch(context.Background(), sc.Slug, uuid.New())
+	run, _ := m.Launch(context.Background(), sc.Slug, uuid.New(), 0)
 	m.Wait()
 	if got := status(t, m, run.ID); got.Status != store.StatusFailed {
 		t.Fatalf("run = %+v", got)
@@ -141,7 +141,7 @@ func TestTeardownWhileProvisioning(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeRanges{ready: make(chan struct{})} // never ready
 	m, sc := newManager(t, f)
-	run, _ := m.Launch(ctx, sc.Slug, uuid.New())
+	run, _ := m.Launch(ctx, sc.Slug, uuid.New(), 0)
 
 	if _, err := m.Teardown(ctx, run.ID); err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestRunningRunListsGatewayAccess(t *testing.T) {
 	m.catalog[sc.Slug] = sc
 	m.Gateway = rangeprov.DefaultGateway()
 
-	run, err := m.Launch(ctx, sc.Slug, uuid.New())
+	run, err := m.Launch(ctx, sc.Slug, uuid.New(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,5 +180,45 @@ func TestRunningRunListsGatewayAccess(t *testing.T) {
 	list, _ := m.List(ctx)
 	if len(list[0].Access) != 2 {
 		t.Fatalf("listed run access = %v", list[0].Access)
+	}
+}
+
+func TestRunExpires(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeRanges{ready: make(chan struct{})}
+	close(f.ready)
+	m, sc := newManager(t, f)
+	if _, err := m.Launch(ctx, sc.Slug, uuid.New(), 30*time.Second); !errors.Is(err, ErrInvalidDuration) {
+		t.Fatalf("short duration err = %v", err)
+	}
+	if _, err := m.Launch(ctx, sc.Slug, uuid.New(), 25*time.Hour); !errors.Is(err, ErrInvalidDuration) {
+		t.Fatalf("long duration err = %v", err)
+	}
+	run, err := m.Launch(ctx, sc.Slug, uuid.New(), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Shorten the wait: rewrite the timer by tearing down through the expiry path directly.
+	deadline := time.Now().Add(5 * time.Second)
+	for status(t, m, run.ID).Status != store.StatusRunning {
+		if time.Now().After(deadline) {
+			t.Fatal("run never started")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	r := status(t, m, run.ID)
+	if r.ExpiresAt == nil || r.ExpiresAt.Sub(*r.StartedAt) != time.Minute {
+		t.Fatalf("expires_at = %v (started %v)", r.ExpiresAt, r.StartedAt)
+	}
+	if _, err := m.teardown(ctx, run.ID, "expired after 1m0s"); err != nil {
+		t.Fatal(err)
+	}
+	m.cancel() // stop the real timer
+	m.Wait()
+	if r := status(t, m, run.ID); r.Status != store.StatusCompleted || r.StatusReason != "expired after 1m0s" {
+		t.Fatalf("expired run = %+v", r)
+	}
+	if _, err := m.Pause(ctx, run.ID); !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("pause err = %v", err)
 	}
 }

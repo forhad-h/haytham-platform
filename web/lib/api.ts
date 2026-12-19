@@ -130,6 +130,8 @@ export const api = {
   launch: (scenario: string, teamId: string) =>
     request<Run>("/v1/runs", { method: "POST", body: JSON.stringify({ scenario, team_id: teamId }) }),
   teardown: (id: string) => request<Run>(`/v1/runs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  pause: (id: string) => request<Run>(`/v1/runs/${encodeURIComponent(id)}/pause`, { method: "POST" }),
+  resume: (id: string) => request<Run>(`/v1/runs/${encodeURIComponent(id)}/resume`, { method: "POST" }),
 };
 
 /** Runs that still hold (or are about to hold) a range. */
