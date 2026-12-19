@@ -118,6 +118,75 @@ jobs:
           name: playwright-report
           path: web/playwright-report
 
+  identity-e2e:
+    name: Identity e2e (Keycloak)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: haytham
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Keycloak
+        run: docker compose -f deploy/keycloak/compose.yaml up -d
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web-install web-build build
+      - name: Wait for Keycloak
+        run: |
+          for i in $(seq 1 90); do
+            curl -sf http://localhost:8180/realms/haytham/.well-known/openid-configuration >/dev/null && exit 0
+            sleep 2
+          done
+          docker compose -f deploy/keycloak/compose.yaml logs; exit 1
+      - name: Start orchestrator (auth on)
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable
+        run: |
+          # No cluster in this job: runs are created and then fail to provision, which is enough to
+          # check who may see them.
+          cat > /tmp/kubeconfig <<'KUBE'
+          apiVersion: v1
+          kind: Config
+          clusters: [{name: none, cluster: {server: "https://127.0.0.1:1"}}]
+          contexts: [{name: none, context: {cluster: none, user: none}}]
+          users: [{name: none, user: {}}]
+          current-context: none
+          KUBE
+          nohup ./bin/haytham-orchestrator serve --addr 127.0.0.1:8080 --kubeconfig /tmp/kubeconfig \
+            --web-dir web/out --auth oidc --oidc-issuer http://localhost:8180/realms/haytham \
+            > orchestrator.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/healthz && exit 0; sleep 1; done
+          cat orchestrator.log; exit 1
+      - name: API roles e2e
+        run: ./scripts/e2e-identity.sh
+      - name: Install Playwright browser
+        run: cd web && npx playwright install --with-deps chromium
+      - name: Browser login e2e
+        run: cd web && npm run test:e2e-identity
+      - name: Orchestrator log
+        if: always()
+        run: cat orchestrator.log
+      - name: Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-identity-report
+          path: web/playwright-report
+
   helm:
     name: Helm chart
     runs-on: ubuntu-latest

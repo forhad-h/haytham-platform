@@ -9,10 +9,12 @@ import { RunStatusBadge } from "@/components/run-status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, isActive } from "@/lib/api";
+import { useMe } from "@/lib/auth";
 import { usePoll } from "@/lib/use-poll";
 
 function RunDetail() {
   const id = useSearchParams().get("id") ?? "";
+  const me = useMe();
   const run = usePoll(() => api.run(id), 3_000, [id]);
 
   if (!id) return <p>No run selected.</p>;
@@ -22,7 +24,7 @@ function RunDetail() {
 
   return (
     <div className="space-y-6">
-      <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
+      <Link href={me.role === "instructor" ? "/" : "/trainee/"} className="text-sm text-muted-foreground hover:text-foreground">
         ← All runs
       </Link>
       <div className="flex items-center gap-3">
@@ -69,7 +71,7 @@ function RunDetail() {
           </CardContent>
         </Card>
       </div>
-      {isActive(r) && (
+      {isActive(r) && me.role === "instructor" && (
         <Button
           variant="destructive"
           onClick={async () => {

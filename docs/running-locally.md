@@ -26,15 +26,23 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable
 To work on the UI with hot reload, run `make run-web-dev` (API with CORS for port 3000) in one shell and
 `make web-dev` in another, then open http://localhost:3000.
 
+With authentication off every visitor is an instructor. To sign in through Keycloak instead:
+
+```sh
+make keycloak-up        # dev realm "haytham" on :8180; users instructor1, trainee1, trainee2
+make run-web-oidc       # passwords equal the usernames
+```
+
 ## 3. Try a run
 
-1. Open http://127.0.0.1:8080, press **New team** to make a team ID, then **Launch** on DVWA.
+1. Open http://127.0.0.1:8080, create a team under **Teams** (add `trainee1` to it if you use Keycloak),
+   choose it under **Launch for team**, then press **Launch** on DVWA.
 2. The run appears under **Runs** as `pending` and turns `running` once DVWA and its database are ready
    (the first launch pulls images, so allow a few minutes).
 3. Open the run: its **Access** card links `http://<run>.range.localhost/`, which reaches DVWA through
    the gateway. Browsers resolve `*.localhost` to your machine; for curl use
    `curl --resolve <run>.range.localhost:80:127.0.0.1 http://<run>.range.localhost/`.
-4. Open **Trainee** and enter the same team ID to see the trainee view of the run and how to reach it.
+4. Open **Trainee** and pick the team to see what its trainees see, or sign in as `trainee1`.
 5. **Tear down** removes the run's namespace; the run turns `completed`.
 
 The same flow is checked automatically: `make web-e2e` drives the dashboard against a mocked API, and the

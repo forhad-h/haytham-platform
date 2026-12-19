@@ -53,9 +53,13 @@ func Run(t *testing.T, s store.Store) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		team, err := s.CreateTeam(ctx, "team-"+uuid.NewString()[:8])
+		if err != nil {
+			t.Fatal(err)
+		}
 		now := time.Now().UTC().Truncate(time.Microsecond)
 		r := store.Run{
-			ID: uuid.New(), ScenarioID: scID, ScenarioSlug: sc.Slug, TeamID: uuid.New(),
+			ID: uuid.New(), ScenarioID: scID, ScenarioSlug: sc.Slug, TeamID: team.ID,
 			Status: store.StatusPending, CreatedAt: now, Namespace: "range-abc",
 		}
 		if err := s.CreateRun(ctx, r); err != nil {
@@ -108,6 +112,93 @@ func Run(t *testing.T, s store.Store) {
 		}
 		if err := s.UpdateRun(ctx, store.Run{ID: uuid.New(), Status: store.StatusRunning}); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("UpdateRun err = %v", err)
+		}
+	})
+
+	t.Run("users", func(t *testing.T) {
+		name := "user-" + uuid.NewString()[:8]
+		placeholder, err := s.EnsureUser(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := s.EnsureUser(ctx, name)
+		if err != nil || again.ID != placeholder.ID {
+			t.Fatalf("EnsureUser twice = %v %v", again, err)
+		}
+		// The first login with that username claims the placeholder.
+		sub := uuid.NewString()
+		u, err := s.UpsertUser(ctx, store.User{Subject: sub, Username: name, Email: name + "@example.com", Role: store.RoleTrainee})
+		if err != nil || u.ID != placeholder.ID || u.Role != store.RoleTrainee || u.Email != name+"@example.com" {
+			t.Fatalf("claim = %+v %v", u, err)
+		}
+		// Later logins match on the subject, even after a rename.
+		u2, err := s.UpsertUser(ctx, store.User{Subject: sub, Username: name + "-x", Role: store.RoleInstructor})
+		if err != nil || u2.ID != placeholder.ID || u2.Username != name+"-x" || u2.Role != store.RoleInstructor {
+			t.Fatalf("re-login = %+v %v", u2, err)
+		}
+		// A different subject cannot take a username that already logged in.
+		if _, err := s.UpsertUser(ctx, store.User{Subject: uuid.NewString(), Username: name + "-x"}); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("username takeover err = %v", err)
+		}
+		users, err := s.ListUsers(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, x := range users {
+			found = found || x.ID == u.ID
+		}
+		if !found {
+			t.Fatal("ListUsers missing user")
+		}
+	})
+
+	t.Run("teams", func(t *testing.T) {
+		name := "red-" + uuid.NewString()[:8]
+		team, err := s.CreateTeam(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.CreateTeam(ctx, name); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("duplicate team err = %v", err)
+		}
+		u, _ := s.EnsureUser(ctx, "member-"+uuid.NewString()[:8])
+		if err := s.AddTeamMember(ctx, team.ID, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.AddTeamMember(ctx, team.ID, u.ID); err != nil {
+			t.Fatalf("adding twice: %v", err)
+		}
+		if err := s.AddTeamMember(ctx, uuid.New(), u.ID); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("missing team err = %v", err)
+		}
+		got, err := s.GetTeam(ctx, team.ID)
+		if err != nil || len(got.Members) != 1 || got.Members[0].ID != u.ID {
+			t.Fatalf("GetTeam = %+v %v", got, err)
+		}
+		teams, err := s.UserTeams(ctx, u.ID)
+		if err != nil || len(teams) != 1 || teams[0] != team.ID {
+			t.Fatalf("UserTeams = %v %v", teams, err)
+		}
+		all, err := s.ListTeams(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, x := range all {
+			found = found || (x.ID == team.ID && len(x.Members) == 1)
+		}
+		if !found {
+			t.Fatal("ListTeams missing team or its member")
+		}
+		if err := s.RemoveTeamMember(ctx, team.ID, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.RemoveTeamMember(ctx, team.ID, u.ID); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("second remove err = %v", err)
+		}
+		if _, err := s.GetTeam(ctx, uuid.New()); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("missing team err = %v", err)
 		}
 	})
 }

@@ -43,6 +43,37 @@ export interface Run {
   access?: AccessPoint[];
 }
 
+export type Role = "instructor" | "trainee";
+
+export interface User {
+  id: string;
+  username: string;
+  email?: string;
+  display_name?: string;
+  role?: Role;
+  created_at: string;
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  created_at: string;
+  members: User[];
+}
+
+export interface Me {
+  user: User;
+  role: Role;
+  team_ids: string[];
+  dev?: boolean;
+}
+
+export interface AuthConfig {
+  auth: "none" | "oidc";
+  issuer?: string;
+  client_id?: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -52,12 +83,24 @@ export class ApiError extends Error {
   }
 }
 
-const base = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/, "");
+export const apiBase = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/, "");
+
+// Set by the AuthProvider once a user has signed in; requests carry the token as a bearer.
+let accessToken: (() => string | undefined) | undefined;
+export function setAccessToken(get: (() => string | undefined) | undefined) {
+  accessToken = get;
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(base + path, {
+  const token = accessToken?.();
+  const res = await fetch(apiBase + path, {
     ...init,
-    headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+    headers: {
+      Accept: "application/json",
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init?.headers,
+    },
     cache: "no-store",
   });
   const text = await res.text();
@@ -69,6 +112,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  config: () => request<AuthConfig>("/v1/config"),
+  me: () => request<Me>("/v1/me"),
+  teams: () => request<{ teams: Team[] }>("/v1/teams").then((b) => b.teams),
+  createTeam: (name: string) => request<Team>("/v1/teams", { method: "POST", body: JSON.stringify({ name }) }),
+  addMember: (team: string, username: string) =>
+    request<Team>(`/v1/teams/${encodeURIComponent(team)}/members`, {
+      method: "POST",
+      body: JSON.stringify({ username }),
+    }),
+  removeMember: (team: string, user: string) =>
+    request<void>(`/v1/teams/${encodeURIComponent(team)}/members/${encodeURIComponent(user)}`, { method: "DELETE" }),
   scenarios: () => request<{ scenarios: Scenario[] }>("/v1/scenarios").then((b) => b.scenarios),
   runs: (teamId?: string) =>
     request<{ runs: Run[] }>("/v1/runs" + (teamId ? `?team_id=${encodeURIComponent(teamId)}` : "")).then((b) => b.runs),

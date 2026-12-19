@@ -27,7 +27,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 01 | First range slice: per-team DVWA on kind | 1 | done |
 | 02 | Web dashboard v0 (launch, watch, tear down) | 1 | done |
 | 03 | Range access gateway | 1 | done |
-| 04 | Identity: Keycloak, users, teams, roles | 1 | planned |
+| 04 | Identity: Keycloak, users, teams, roles | 1 | done |
 | 05 | Durable run lifecycle on Temporal | 1 | planned |
 | 06 | Cilium policies, flow visibility and isolation suite | 1 | planned |
 | 07 | In-browser terminal (xterm.js) | 1 | planned |
@@ -140,6 +140,18 @@ route disappears with its run.
 `team_members` tables; instructor and trainee roles enforced in the API; trainees see only their team's runs.
 
 **Acceptance.** API tests for each role; e2e login flow against a dev Keycloak.
+
+**As built.** Dev Keycloak in `deploy/keycloak` (`make keycloak-up`, port 8180) with realm `haytham`, realm
+roles `instructor` and `trainee`, a public PKCE client `haytham-web` whose tokens carry the `haytham-api`
+audience, and seeded users `instructor1`, `trainee1`, `trainee2` (password = username). `serve --auth oidc`
+verifies bearer tokens against the issuer; `--auth none` (the default, for local work and the kind e2e) makes
+every caller a development instructor. Migration 0002 adds `users`, `teams`, `team_members` and a foreign key
+from `runs.team_id`. Instructors create teams, add members by username (a user added before their first login
+is claimed by it) and launch or tear down runs; trainees see only their teams and those teams' runs, and get
+404 for anyone else's. Runs can only be launched for an existing team. The dashboard signs in with
+oidc-client-ts and shows a teams panel. CI: Go role tests, Playwright mocks for both roles, and an "Identity
+e2e" job that runs Keycloak, checks every role rule through the API with real tokens, then signs in through
+the browser as an instructor and a trainee.
 
 ### Plan 05 — Durable run lifecycle on Temporal
 

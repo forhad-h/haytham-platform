@@ -1,0 +1,114 @@
+{
+  "realm": "haytham",
+  "displayName": "Ibn al-Haytham Cyber Range",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "accessTokenLifespan": 900,
+  "roles": {
+    "realm": [
+      {
+        "name": "instructor",
+        "description": "Manages teams and launches, watches and tears down runs"
+      },
+      {
+        "name": "trainee",
+        "description": "Sees and uses their own team's runs"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "haytham-web",
+      "name": "Haytham dashboard",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": [
+        "http://localhost:3000/*",
+        "http://127.0.0.1:8080/*",
+        "http://localhost:8080/*",
+        "http://haytham.localhost/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "haytham-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "haytham-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "instructor1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "instructor1@haytham.local",
+      "firstName": "Ines",
+      "lastName": "Instructor",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "instructor1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "instructor",
+        "default-roles-haytham"
+      ]
+    },
+    {
+      "username": "trainee1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "trainee1@haytham.local",
+      "firstName": "Tariq",
+      "lastName": "Trainee",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "trainee1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "trainee",
+        "default-roles-haytham"
+      ]
+    },
+    {
+      "username": "trainee2",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "trainee2@haytham.local",
+      "firstName": "Tamara",
+      "lastName": "Trainee",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "trainee2",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "trainee",
+        "default-roles-haytham"
+      ]
+    }
+  ]
+}

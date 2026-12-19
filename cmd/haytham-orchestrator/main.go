@@ -17,6 +17,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/forhad-h/haytham-platform/internal/api"
+	"github.com/forhad-h/haytham-platform/internal/identity"
 	"github.com/forhad-h/haytham-platform/internal/orchestrator"
 	"github.com/forhad-h/haytham-platform/internal/rangeprov"
 	"github.com/forhad-h/haytham-platform/internal/scenario"
@@ -55,6 +56,10 @@ func serve(args []string) error {
 	databaseURL := fs.String("database-url", os.Getenv("DATABASE_URL"), "Postgres URL; runs are kept in memory when empty")
 	webDir := fs.String("web-dir", os.Getenv("HAYTHAM_WEB_DIR"), "directory of the exported dashboard (web/out) to serve at /; empty serves only the API")
 	corsOrigin := fs.String("cors-origin", os.Getenv("HAYTHAM_CORS_ORIGIN"), "browser origin allowed to call the API, e.g. http://localhost:3000 for `next dev`")
+	authMode := fs.String("auth", envOr("HAYTHAM_AUTH", "none"), "authentication: none (everyone is an instructor; dev only) or oidc")
+	issuer := fs.String("oidc-issuer", os.Getenv("HAYTHAM_OIDC_ISSUER"), "OIDC issuer URL, e.g. http://localhost:8180/realms/haytham")
+	audience := fs.String("oidc-audience", envOr("HAYTHAM_OIDC_AUDIENCE", "haytham-api"), "audience API tokens must carry")
+	webClient := fs.String("oidc-web-client", envOr("HAYTHAM_OIDC_WEB_CLIENT", "haytham-web"), "public OIDC client the dashboard logs in with")
 	gw := rangeprov.DefaultGateway()
 	fs.StringVar(&gw.Domain, "access-domain", envOr("HAYTHAM_ACCESS_DOMAIN", gw.Domain), "domain for per-run gateway routes (<run>.<domain>); empty disables routes")
 	fs.StringVar(&gw.Scheme, "access-scheme", envOr("HAYTHAM_ACCESS_SCHEME", gw.Scheme), "scheme trainees use to reach the gateway")
@@ -86,6 +91,23 @@ func serve(args []string) error {
 		log.Warn("DATABASE_URL not set; runs are kept in memory and lost on restart")
 	}
 
+	var auth api.Auth
+	switch *authMode {
+	case "none":
+		log.Warn("authentication is off: every caller is an instructor (--auth=oidc for real use)")
+	case "oidc":
+		if *issuer == "" {
+			return errors.New("--auth=oidc needs --oidc-issuer")
+		}
+		v, err := identity.NewOIDC(ctx, *issuer, *audience, 2*time.Minute, log)
+		if err != nil {
+			return err
+		}
+		auth = api.Auth{Verifier: v, Issuer: *issuer, ClientID: *webClient}
+	default:
+		return fmt.Errorf("--auth must be none or oidc, not %q", *authMode)
+	}
+
 	kube, err := kubeClient(*kubeconfig)
 	if err != nil {
 		return fmt.Errorf("kubernetes client: %w", err)
@@ -101,7 +123,7 @@ func serve(args []string) error {
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log, mgr, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin}),
+		Handler:           api.New(log, mgr, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

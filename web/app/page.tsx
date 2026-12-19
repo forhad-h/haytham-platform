@@ -1,36 +1,47 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { RefreshCw, Rocket, Trash2 } from "lucide-react";
 
 import { RunStatusBadge } from "@/components/run-status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TeamsPanel } from "@/components/teams-panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, isActive, type Scenario } from "@/lib/api";
+import { useMe } from "@/lib/auth";
 import { usePoll } from "@/lib/use-poll";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export default function Home() {
+  const me = useMe();
+  const router = useRouter();
+  useEffect(() => {
+    if (me.role !== "instructor") router.replace("/trainee/");
+  }, [me.role, router]);
+  return me.role === "instructor" ? <InstructorDashboard /> : null;
+}
 
-export default function InstructorDashboard() {
+function InstructorDashboard() {
   const scenarios = usePoll(api.scenarios, 60_000);
   const runs = usePoll(() => api.runs(), 3_000);
+  const teams = usePoll(api.teams, 10_000);
   const [team, setTeam] = useState("");
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  const teamValid = UUID.test(team.trim());
+  const teamName = (id: string) => teams.data?.find((t) => t.id === id)?.name ?? id.slice(0, 8);
+  const teamValid = !!teams.data?.some((t) => t.id === team);
 
   async function launch(sc: Scenario) {
     setBusy(true);
     setMessage(undefined);
     try {
       const run = await api.launch(sc.slug, team.trim());
-      setMessage(`Launched ${sc.name} for team ${run.team_id.slice(0, 8)}.`);
+      setMessage(`Launched ${sc.name} for team ${teamName(run.team_id)}.`);
       await runs.reload();
     } catch (e) {
       setMessage(`Launch failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -57,20 +68,21 @@ export default function InstructorDashboard() {
             <h1 className="text-3xl font-bold tracking-tight">Scenarios</h1>
             <p className="text-muted-foreground">Launch a range for a team. Each run gets its own isolated namespace.</p>
           </div>
-          <div className="flex items-end gap-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="team">Team ID</Label>
-              <Input
-                id="team"
-                className="w-[22rem] font-mono"
-                placeholder="00000000-0000-0000-0000-000000000000"
-                value={team}
-                onChange={(e) => setTeam(e.target.value)}
-              />
-            </div>
-            <Button variant="outline" onClick={() => setTeam(crypto.randomUUID())}>
-              New team
-            </Button>
+          <div className="space-y-1.5">
+            <Label htmlFor="team">Launch for team</Label>
+            <select
+              id="team"
+              className="flex h-10 w-64 rounded-md border border-input bg-background px-3 text-sm"
+              value={team}
+              onChange={(e) => setTeam(e.target.value)}
+            >
+              <option value="">Choose a team…</option>
+              {teams.data?.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
         {message && (
@@ -102,12 +114,14 @@ export default function InstructorDashboard() {
                   <Rocket className="h-4 w-4" aria-hidden />
                   Launch
                 </Button>
-                {!teamValid && <span className="ml-3 text-xs text-muted-foreground">Enter a team ID first</span>}
+                {!teamValid && <span className="ml-3 text-xs text-muted-foreground">Choose a team first</span>}
               </CardFooter>
             </Card>
           ))}
         </div>
       </section>
+
+      <TeamsPanel teams={teams.data} reload={teams.reload} />
 
       <section className="space-y-4">
         <div className="flex items-center justify-between">
@@ -146,7 +160,7 @@ export default function InstructorDashboard() {
                     </Link>
                   </TableCell>
                   <TableCell>{r.scenario}</TableCell>
-                  <TableCell className="font-mono">{r.team_id.slice(0, 8)}</TableCell>
+                  <TableCell>{teamName(r.team_id)}</TableCell>
                   <TableCell>
                     <RunStatusBadge status={r.status} />
                   </TableCell>

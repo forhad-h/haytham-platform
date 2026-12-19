@@ -23,6 +23,11 @@ uuid() { cat /proc/sys/kernel/random/uuid; }
 
 api() { curl -sS --fail-with-body "$@"; }
 
+# create_team NAME -> prints team id
+create_team() {
+  api -X POST "$API/v1/teams" -H 'Content-Type: application/json' -d "{\"name\":\"$1\"}" | jq -r .id
+}
+
 # launch SCENARIO TEAM -> prints run id
 launch() {
   api -X POST "$API/v1/runs" -H 'Content-Type: application/json' \
@@ -78,8 +83,9 @@ api "$API/healthz" | jq .
 api "$API/v1/scenarios" | jq -e '.scenarios[] | select(.slug == "dvwa")' >/dev/null || fail "dvwa scenario not listed"
 
 log "Launching DVWA for team A and team B"
-RUN_A=$(launch dvwa "$(uuid)")
-RUN_B=$(launch dvwa "$(uuid)")
+SUFFIX=$(uuid | cut -c1-8)
+RUN_A=$(launch dvwa "$(create_team "e2e-a-$SUFFIX")")
+RUN_B=$(launch dvwa "$(create_team "e2e-b-$SUFFIX")")
 echo "   run A: $RUN_A"
 echo "   run B: $RUN_B"
 wait_status "$RUN_A" running "$READY_TIMEOUT"
