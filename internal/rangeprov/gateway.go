@@ -126,20 +126,13 @@ func (g Gateway) BuildGatewayPolicies(t Target, sc scenario.Scenario) []*network
 		NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": g.Namespace}},
 		PodSelector:       &metav1.LabelSelector{MatchLabels: g.PodLabels},
 	}}
-	var hosts []string
+	hosts, exposed := g.exposedPorts(t, sc)
 	ports := map[string][]networkingv1.NetworkPolicyPort{}
-	seen := map[string]bool{}
-	for _, r := range g.routes(t.RunID, sc) {
-		key := r.host.Name + "/" + r.port.Name
-		if seen[key] {
-			continue
+	for h, list := range exposed {
+		for _, p := range list {
+			port := intstr.FromInt32(p)
+			ports[h] = append(ports[h], networkingv1.NetworkPolicyPort{Protocol: &tcp, Port: &port})
 		}
-		seen[key] = true
-		if _, ok := ports[r.host.Name]; !ok {
-			hosts = append(hosts, r.host.Name)
-		}
-		port := intstr.FromInt32(r.port.Port)
-		ports[r.host.Name] = append(ports[r.host.Name], networkingv1.NetworkPolicyPort{Protocol: &tcp, Port: &port})
 	}
 	out := make([]*networkingv1.NetworkPolicy, 0, len(hosts))
 	for _, h := range hosts {

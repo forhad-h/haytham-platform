@@ -10,6 +10,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/forhad-h/haytham-platform/internal/scenario"
@@ -25,6 +26,9 @@ type Provisioner struct {
 	PollInterval time.Duration
 	// Gateway, when enabled, gives each run a route on the shared access gateway.
 	Gateway Gateway
+	// Policies picks NetworkPolicy or CiliumNetworkPolicy; Dynamic is needed for the latter.
+	Policies PolicyEngine
+	Dynamic  dynamic.Interface
 }
 
 // New returns a Provisioner that polls every two seconds and creates no gateway routes.
@@ -42,17 +46,8 @@ func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scena
 	if _, err := cs.CoreV1().Namespaces().Create(ctx, BuildNamespace(t, sc), metav1.CreateOptions{}); ignoreExists(err) != nil {
 		return ns, fmt.Errorf("create namespace: %w", err)
 	}
-	for _, np := range BuildNetworkPolicies(t, sc) {
-		if _, err := cs.NetworkingV1().NetworkPolicies(ns).Create(ctx, np, metav1.CreateOptions{}); ignoreExists(err) != nil {
-			return ns, fmt.Errorf("create network policy %s: %w", np.Name, err)
-		}
-	}
-	if p.Gateway.Enabled() {
-		for _, np := range p.Gateway.BuildGatewayPolicies(t, sc) {
-			if _, err := cs.NetworkingV1().NetworkPolicies(ns).Create(ctx, np, metav1.CreateOptions{}); ignoreExists(err) != nil {
-				return ns, fmt.Errorf("create network policy %s: %w", np.Name, err)
-			}
-		}
+	if err := p.createPolicies(ctx, t, sc); err != nil {
+		return ns, err
 	}
 	if _, err := cs.CoreV1().ResourceQuotas(ns).Create(ctx, BuildResourceQuota(t, sc), metav1.CreateOptions{}); ignoreExists(err) != nil {
 		return ns, fmt.Errorf("create resource quota: %w", err)
@@ -157,5 +152,31 @@ func (p *Provisioner) Scale(ctx context.Context, ns string, replicas int32) erro
 		}
 	}
 	p.Log.Info("range scaled", "namespace", ns, "replicas", replicas)
+	return nil
+}
+
+func (p *Provisioner) createPolicies(ctx context.Context, t Target, sc scenario.Scenario) error {
+	ns := NamespaceFor(t.RunID)
+	if p.Policies == PolicyCilium {
+		for _, cnp := range BuildCiliumPolicies(t, sc, p.Gateway) {
+			_, err := p.Dynamic.Resource(CiliumNetworkPolicyGVR).Namespace(ns).Create(ctx, cnp, metav1.CreateOptions{})
+			if ignoreExists(err) != nil {
+				return fmt.Errorf("create cilium network policy %s: %w", cnp.GetName(), err)
+			}
+		}
+		return nil
+	}
+	if len(sc.Egress) > 0 {
+		return errNeedsCilium(sc)
+	}
+	policies := BuildNetworkPolicies(t, sc)
+	if p.Gateway.Enabled() {
+		policies = append(policies, p.Gateway.BuildGatewayPolicies(t, sc)...)
+	}
+	for _, np := range policies {
+		if _, err := p.Client.NetworkingV1().NetworkPolicies(ns).Create(ctx, np, metav1.CreateOptions{}); ignoreExists(err) != nil {
+			return fmt.Errorf("create network policy %s: %w", np.Name, err)
+		}
+	}
 	return nil
 }

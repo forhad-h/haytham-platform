@@ -27,6 +27,7 @@ spec:
             - --access-port={{ .Values.access.port }}
             - --access-ingress-class={{ .Values.access.ingressClass }}
             - --access-namespace={{ .Values.access.namespace }}
+            - --policy-engine={{ .Values.policyEngine }}
             {{- if .Values.temporal.address }}
             - --temporal-address={{ .Values.temporal.address }}
             - --temporal-namespace={{ .Values.temporal.namespace }}

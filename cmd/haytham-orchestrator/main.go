@@ -15,7 +15,9 @@ import (
 
 	"go.temporal.io/sdk/client"
 	tlog "go.temporal.io/sdk/log"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/forhad-h/haytham-platform/internal/api"
@@ -65,6 +67,7 @@ func serve(args []string) error {
 	webClient := fs.String("oidc-web-client", envOr("HAYTHAM_OIDC_WEB_CLIENT", "haytham-web"), "public OIDC client the dashboard logs in with")
 	temporalAddr := fs.String("temporal-address", os.Getenv("HAYTHAM_TEMPORAL_ADDRESS"), "Temporal frontend (host:port) for the durable run lifecycle; empty runs it in process (dev only)")
 	temporalNS := fs.String("temporal-namespace", envOr("HAYTHAM_TEMPORAL_NAMESPACE", "default"), "Temporal namespace")
+	policyEngine := fs.String("policy-engine", envOr("HAYTHAM_POLICY_ENGINE", string(rangeprov.PolicyKubernetes)), "range isolation objects: kubernetes (NetworkPolicy) or cilium (CiliumNetworkPolicy, adds FQDN egress)")
 	gw := rangeprov.DefaultGateway()
 	fs.StringVar(&gw.Domain, "access-domain", envOr("HAYTHAM_ACCESS_DOMAIN", gw.Domain), "domain for per-run gateway routes (<run>.<domain>); empty disables routes")
 	fs.StringVar(&gw.Scheme, "access-scheme", envOr("HAYTHAM_ACCESS_SCHEME", gw.Scheme), "scheme trainees use to reach the gateway")
@@ -113,12 +116,26 @@ func serve(args []string) error {
 		return fmt.Errorf("--auth must be none or oidc, not %q", *authMode)
 	}
 
-	kube, err := kubeClient(*kubeconfig)
+	kubeCfg, err := kubeConfig(*kubeconfig)
+	if err != nil {
+		return fmt.Errorf("kubernetes client: %w", err)
+	}
+	kube, err := kubernetes.NewForConfig(kubeCfg)
 	if err != nil {
 		return fmt.Errorf("kubernetes client: %w", err)
 	}
 	prov := rangeprov.New(kube, log)
 	prov.Gateway = gw
+	switch rangeprov.PolicyEngine(*policyEngine) {
+	case rangeprov.PolicyKubernetes:
+	case rangeprov.PolicyCilium:
+		prov.Policies = rangeprov.PolicyCilium
+		if prov.Dynamic, err = dynamic.NewForConfig(kubeCfg); err != nil {
+			return fmt.Errorf("kubernetes dynamic client: %w", err)
+		}
+	default:
+		return fmt.Errorf("--policy-engine must be kubernetes or cilium, not %q", *policyEngine)
+	}
 
 	var runs api.Runs
 	if *temporalAddr == "" {
@@ -196,16 +213,12 @@ func dialTemporal(ctx context.Context, addr, namespace string, log *slog.Logger)
 	}
 }
 
-func kubeClient(path string) (kubernetes.Interface, error) {
+func kubeConfig(path string) (*rest.Config, error) {
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
 	if path != "" {
 		rules.ExplicitPath = path
 	}
-	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{}).ClientConfig()
-	if err != nil {
-		return nil, err
-	}
-	return kubernetes.NewForConfig(cfg)
+	return clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{}).ClientConfig()
 }
 
 func envOr(key, fallback string) string {
