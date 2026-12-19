@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"go.temporal.io/sdk/client"
+	tlog "go.temporal.io/sdk/log"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/forhad-h/haytham-platform/internal/identity"
 	"github.com/forhad-h/haytham-platform/internal/orchestrator"
 	"github.com/forhad-h/haytham-platform/internal/rangeprov"
+	"github.com/forhad-h/haytham-platform/internal/runflow"
 	"github.com/forhad-h/haytham-platform/internal/scenario"
 	"github.com/forhad-h/haytham-platform/internal/store"
 	"github.com/forhad-h/haytham-platform/internal/store/postgres"
@@ -60,6 +63,8 @@ func serve(args []string) error {
 	issuer := fs.String("oidc-issuer", os.Getenv("HAYTHAM_OIDC_ISSUER"), "OIDC issuer URL, e.g. http://localhost:8180/realms/haytham")
 	audience := fs.String("oidc-audience", envOr("HAYTHAM_OIDC_AUDIENCE", "haytham-api"), "audience API tokens must carry")
 	webClient := fs.String("oidc-web-client", envOr("HAYTHAM_OIDC_WEB_CLIENT", "haytham-web"), "public OIDC client the dashboard logs in with")
+	temporalAddr := fs.String("temporal-address", os.Getenv("HAYTHAM_TEMPORAL_ADDRESS"), "Temporal frontend (host:port) for the durable run lifecycle; empty runs it in process (dev only)")
+	temporalNS := fs.String("temporal-namespace", envOr("HAYTHAM_TEMPORAL_NAMESPACE", "default"), "Temporal namespace")
 	gw := rangeprov.DefaultGateway()
 	fs.StringVar(&gw.Domain, "access-domain", envOr("HAYTHAM_ACCESS_DOMAIN", gw.Domain), "domain for per-run gateway routes (<run>.<domain>); empty disables routes")
 	fs.StringVar(&gw.Scheme, "access-scheme", envOr("HAYTHAM_ACCESS_SCHEME", gw.Scheme), "scheme trainees use to reach the gateway")
@@ -114,16 +119,40 @@ func serve(args []string) error {
 	}
 	prov := rangeprov.New(kube, log)
 	prov.Gateway = gw
-	mgr, err := orchestrator.New(ctx, st, prov, catalog, log)
-	if err != nil {
-		return err
+
+	var runs api.Runs
+	if *temporalAddr == "" {
+		log.Warn("no --temporal-address: runs live in this process and a restart strands those that are starting")
+		mgr, err := orchestrator.New(ctx, st, prov, catalog, log)
+		if err != nil {
+			return err
+		}
+		defer mgr.Close()
+		mgr.Gateway = gw
+		runs = mgr
+	} else {
+		tc, err := dialTemporal(ctx, *temporalAddr, *temporalNS, log)
+		if err != nil {
+			return err
+		}
+		defer tc.Close()
+		mgr, err := runflow.NewManager(ctx, tc, st, catalog, log)
+		if err != nil {
+			return err
+		}
+		mgr.Gateway = gw
+		w := runflow.NewWorker(tc, runflow.TaskQueue, &runflow.Activities{Store: st, Ranges: prov, Catalog: catalog})
+		if err := w.Start(); err != nil {
+			return fmt.Errorf("start temporal worker: %w", err)
+		}
+		defer w.Stop()
+		log.Info("durable run lifecycle on temporal", "address", *temporalAddr, "namespace", *temporalNS)
+		runs = mgr
 	}
-	mgr.Gateway = gw
-	defer mgr.Close()
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log, mgr, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth}),
+		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -144,6 +173,26 @@ func serve(args []string) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		return httpSrv.Shutdown(shutdownCtx)
+	}
+}
+
+// dialTemporal connects to Temporal, retrying for a minute so the orchestrator can start beside it.
+func dialTemporal(ctx context.Context, addr, namespace string, log *slog.Logger) (client.Client, error) {
+	deadline := time.Now().Add(time.Minute)
+	for {
+		c, err := client.DialContext(ctx, client.Options{HostPort: addr, Namespace: namespace, Logger: tlog.NewStructuredLogger(log)})
+		if err == nil {
+			return c, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("connect to temporal at %s: %w", addr, err)
+		}
+		log.Warn("waiting for temporal", "address", addr, "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
 	}
 }
 

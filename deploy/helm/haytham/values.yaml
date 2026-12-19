@@ -10,6 +10,12 @@ databaseURLSecret:
   name: ""
   key: DATABASE_URL
 
+# Temporal frontend for the durable run lifecycle (Plan 05). Empty keeps runs in the orchestrator
+# process, which loses starting runs and expiry timers on restart: development only.
+temporal:
+  address: ""
+  namespace: default
+
 # The shared access gateway (deploy/access/gateway.yaml) that routes trainees to their ranges.
 access:
   domain: range.localhost

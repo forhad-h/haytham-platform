@@ -28,7 +28,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 02 | Web dashboard v0 (launch, watch, tear down) | 1 | done |
 | 03 | Range access gateway | 1 | done |
 | 04 | Identity: Keycloak, users, teams, roles | 1 | done |
-| 05 | Durable run lifecycle on Temporal | 1 | planned |
+| 05 | Durable run lifecycle on Temporal | 1 | done |
 | 06 | Cilium policies, flow visibility and isolation suite | 1 | planned |
 | 07 | In-browser terminal (xterm.js) | 1 | planned |
 | 08 | KubeVirt VM hosts and noVNC console | 1 | planned |
@@ -161,6 +161,18 @@ run status driven by workflow state.
 
 **Acceptance.** Killing the orchestrator mid-provision and restarting it completes the run; expired runs are torn
 down automatically.
+
+**As built.** `internal/runflow`: one workflow per run (`run-<id>`) that provisions, waits for readiness
+(heartbeating, so a dead worker is noticed in 20 s and the wait resumes on the next one), marks the run
+running with `expires_at`, then waits for a teardown, pause or resume signal or the expiry timer. Activities
+are idempotent and write every status change to the store (migration 0003 adds `runs.expires_at`). Pause
+scales every host to zero and keeps namespace, routes and policies; resume scales back and waits for
+readiness. `serve --temporal-address` turns it on; without it the in-process lifecycle still runs, now with
+expiry but without pause/resume (501), for local work. Launch takes an optional `duration_minutes` (1-1440).
+Workflow tests use Temporal's test environment (teardown, expiry, pause/resume, teardown while provisioning,
+failure). The kind CI job runs a Temporal dev server, and `scripts/e2e-temporal.sh` kills the orchestrator
+with SIGKILL while a run is pending and checks it still comes up after a restart, pauses and resumes a run,
+and lets a one-minute run expire.
 
 ### Plan 06 — Cilium policies, flow visibility and isolation suite
 

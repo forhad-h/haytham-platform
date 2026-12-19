@@ -1,8 +1,9 @@
-// Package orchestrator drives a run through its lifecycle: create the range, wait until it is ready,
-// and tear it down.
+// Package orchestrator drives a run through its lifecycle in process: create the range, wait until it
+// is ready, tear it down when asked or when it expires.
 //
-// Provisioning runs in background goroutines for now. Plan 05 of design/build-roadmap.md moves this
-// into Temporal workflows so that a restart does not strand a run half-way.
+// This is the development lifecycle: state lives in goroutines, so a restart strands runs that were
+// starting and forgets expiry timers. The durable lifecycle is internal/runflow, on Temporal (Plan 05);
+// both implement the API's Runs interface.
 package orchestrator
 
 import (
@@ -25,7 +26,35 @@ var (
 	ErrUnknownScenario = errors.New("unknown scenario")
 	ErrInvalidTeam     = errors.New("team_id is required")
 	ErrRunEnded        = errors.New("run has already ended")
+	ErrInvalidDuration = errors.New("duration_minutes must be between 1 and 1440")
+	ErrNotSupported    = errors.New("not supported by the in-process lifecycle; run the orchestrator with Temporal")
+	ErrBadState        = errors.New("run is not in a state that allows this")
 )
+
+// MaxDuration caps how long a run may live.
+const MaxDuration = 24 * time.Hour
+
+// Duration resolves a requested run duration: zero means the scenario's own.
+func Duration(sc scenario.Scenario, requested time.Duration) (time.Duration, error) {
+	if requested == 0 {
+		return time.Duration(sc.DurationMinutes) * time.Minute, nil
+	}
+	if requested < time.Minute || requested > MaxDuration {
+		return 0, ErrInvalidDuration
+	}
+	return requested, nil
+}
+
+// WithAccess adds the gateway URLs to a running run of a known scenario.
+func WithAccess(gw rangeprov.Gateway, catalog scenario.Catalog, r store.Run) store.Run {
+	if r.Status != store.StatusRunning {
+		return r
+	}
+	if sc, ok := catalog[r.ScenarioSlug]; ok {
+		r.Access = gw.AccessPoints(r.ID, sc)
+	}
+	return r
+}
 
 // Ranges is the part of rangeprov.Provisioner the orchestrator uses.
 type Ranges interface {
@@ -48,7 +77,8 @@ type Manager struct {
 
 	baseCtx context.Context
 	cancel  context.CancelFunc
-	wg      sync.WaitGroup
+	wg      sync.WaitGroup // provisioning and teardown; Wait waits for these
+	timers  sync.WaitGroup // expiry timers; only Close waits for these
 
 	mu       sync.Mutex
 	inflight map[uuid.UUID]*provisioning
@@ -84,14 +114,19 @@ func New(ctx context.Context, st store.Store, ranges Ranges, catalog scenario.Ca
 // Scenarios lists the catalogue.
 func (m *Manager) Scenarios() []scenario.Scenario { return m.catalog.List() }
 
-// Launch records a new run and starts provisioning its range in the background.
-func (m *Manager) Launch(ctx context.Context, slug string, team uuid.UUID) (store.Run, error) {
+// Launch records a new run and starts provisioning its range in the background. The range is torn
+// down after duration (zero: the scenario's duration) once it is running.
+func (m *Manager) Launch(ctx context.Context, slug string, team uuid.UUID, duration time.Duration) (store.Run, error) {
 	sc, ok := m.catalog[slug]
 	if !ok {
 		return store.Run{}, fmt.Errorf("%w: %q", ErrUnknownScenario, slug)
 	}
 	if team == uuid.Nil {
 		return store.Run{}, ErrInvalidTeam
+	}
+	ttl, err := Duration(sc, duration)
+	if err != nil {
+		return store.Run{}, err
 	}
 	id := uuid.New()
 	run := store.Run{
@@ -117,7 +152,7 @@ func (m *Manager) Launch(ctx context.Context, slug string, team uuid.UUID) (stor
 			m.mu.Unlock()
 			close(p.done)
 		}()
-		m.provision(ctx, run, sc)
+		m.provision(ctx, run, sc, ttl)
 	}()
 	return run, nil
 }
@@ -130,7 +165,7 @@ func (m *Manager) stopping(id uuid.UUID) bool {
 	return ok && p.stopping
 }
 
-func (m *Manager) provision(ctx context.Context, run store.Run, sc scenario.Scenario) {
+func (m *Manager) provision(ctx context.Context, run store.Run, sc scenario.Scenario, ttl time.Duration) {
 	log := m.log.With("run", run.ID, "scenario", sc.Slug, "namespace", run.Namespace)
 
 	target := rangeprov.Target{RunID: run.ID, TeamID: run.TeamID}
@@ -153,12 +188,27 @@ func (m *Manager) provision(ctx context.Context, run store.Run, sc scenario.Scen
 		return
 	}
 	now := m.Now()
-	current.Status, current.StartedAt = store.StatusRunning, &now
+	expires := now.Add(ttl)
+	current.Status, current.StartedAt, current.ExpiresAt = store.StatusRunning, &now, &expires
 	if err := m.store.UpdateRun(m.baseCtx, current); err != nil {
 		log.Error("mark run running", "err", err)
 		return
 	}
-	log.Info("run is running")
+	log.Info("run is running", "expires_at", expires)
+
+	m.timers.Add(1)
+	go func() {
+		defer m.timers.Done()
+		timer := time.NewTimer(ttl)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			if _, err := m.teardown(m.baseCtx, run.ID, fmt.Sprintf("expired after %s", ttl)); err != nil && !errors.Is(err, ErrRunEnded) {
+				log.Error("expire run", "err", err)
+			}
+		case <-m.baseCtx.Done():
+		}
+	}()
 }
 
 func (m *Manager) fail(run store.Run, reason string, log *slog.Logger) {
@@ -188,7 +238,7 @@ func (m *Manager) Get(ctx context.Context, id uuid.UUID) (store.Run, error) {
 	if err != nil {
 		return r, err
 	}
-	return m.withAccess(r), nil
+	return WithAccess(m.Gateway, m.catalog, r), nil
 }
 
 // List returns all runs, newest first.
@@ -198,25 +248,29 @@ func (m *Manager) List(ctx context.Context) ([]store.Run, error) {
 		return nil, err
 	}
 	for i := range runs {
-		runs[i] = m.withAccess(runs[i])
+		runs[i] = WithAccess(m.Gateway, m.catalog, runs[i])
 	}
 	return runs, nil
-}
-
-// withAccess adds the gateway URLs to a running run.
-func (m *Manager) withAccess(r store.Run) store.Run {
-	if r.Status != store.StatusRunning {
-		return r
-	}
-	if sc, ok := m.catalog[r.ScenarioSlug]; ok {
-		r.Access = m.Gateway.AccessPoints(r.ID, sc)
-	}
-	return r
 }
 
 // Teardown removes a run's range. The run is marked completed once its namespace is gone. A run that
 // failed is torn down too, so its leftovers are cleaned up, and keeps its failed status.
 func (m *Manager) Teardown(ctx context.Context, id uuid.UUID) (store.Run, error) {
+	return m.teardown(ctx, id, "")
+}
+
+// Pause is not available in process: scaling a range down and back needs the durable lifecycle.
+func (m *Manager) Pause(context.Context, uuid.UUID) (store.Run, error) {
+	return store.Run{}, ErrNotSupported
+}
+
+// Resume is not available in process.
+func (m *Manager) Resume(context.Context, uuid.UUID) (store.Run, error) {
+	return store.Run{}, ErrNotSupported
+}
+
+// teardown removes the range; reason, when set, is recorded as the run's status reason.
+func (m *Manager) teardown(ctx context.Context, id uuid.UUID, reason string) (store.Run, error) {
 	run, err := m.store.GetRun(ctx, id)
 	if err != nil {
 		return store.Run{}, err
@@ -257,6 +311,9 @@ func (m *Manager) Teardown(ctx context.Context, id uuid.UUID) (store.Run, error)
 		now := m.Now()
 		if current.Status != store.StatusFailed {
 			current.Status = store.StatusCompleted
+			if reason != "" {
+				current.StatusReason = reason
+			}
 		}
 		if current.EndedAt == nil {
 			current.EndedAt = &now
@@ -273,8 +330,9 @@ func (m *Manager) Teardown(ctx context.Context, id uuid.UUID) (store.Run, error)
 // Close stops background work and waits for it to return.
 func (m *Manager) Close() {
 	m.cancel()
+	m.timers.Wait()
 	m.wg.Wait()
 }
 
-// Wait blocks until background work finishes. Tests use it.
+// Wait blocks until provisioning and teardowns finish (not expiry timers). Tests use it.
 func (m *Manager) Wait() { m.wg.Wait() }

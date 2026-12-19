@@ -118,6 +118,14 @@ run-web-oidc: web-build ## Run orchestrator + dashboard with Keycloak login (mak
 	go run ./cmd/haytham-orchestrator serve --addr 127.0.0.1:8080 --web-dir web/out \
 		--auth oidc --oidc-issuer http://localhost:8180/realms/haytham
 
+.PHONY: temporal-up
+temporal-up: ## Run a Temporal dev server on :7233 (UI on :8233); needs the temporal CLI
+	temporal server start-dev --headless
+
+.PHONY: run-web-temporal
+run-web-temporal: web-build ## Run orchestrator + dashboard with the durable lifecycle (make temporal-up first)
+	go run ./cmd/haytham-orchestrator serve --addr 127.0.0.1:8080 --web-dir web/out --temporal-address 127.0.0.1:7233
+
 .PHONY: kind-down
 kind-down: ## Delete the local kind cluster
 	kind delete cluster --name $(KIND_CLUSTER)

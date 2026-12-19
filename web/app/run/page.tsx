@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 
 import { AccessInfo } from "@/components/access-info";
 import { RunStatusBadge } from "@/components/run-status";
@@ -16,6 +16,16 @@ function RunDetail() {
   const id = useSearchParams().get("id") ?? "";
   const me = useMe();
   const run = usePoll(() => api.run(id), 3_000, [id]);
+  const [actionError, setActionError] = useState<string>();
+  async function act(f: () => Promise<unknown>) {
+    setActionError(undefined);
+    try {
+      await f();
+      await run.reload();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   if (!id) return <p>No run selected.</p>;
   if (run.error && !run.data) return <p className="text-destructive">Could not load run: {run.error}</p>;
@@ -53,6 +63,12 @@ function RunDetail() {
                   <dd>{new Date(r.started_at).toLocaleString()}</dd>
                 </>
               )}
+              {r.expires_at && !r.ended_at && (
+                <>
+                  <dt className="text-muted-foreground">Expires</dt>
+                  <dd data-testid="expires-at">{new Date(r.expires_at).toLocaleString()}</dd>
+                </>
+              )}
               {r.ended_at && (
                 <>
                   <dt className="text-muted-foreground">Ended</dt>
@@ -71,16 +87,23 @@ function RunDetail() {
           </CardContent>
         </Card>
       </div>
+      {actionError && <p className="text-sm text-destructive">{actionError}</p>}
       {isActive(r) && me.role === "instructor" && (
-        <Button
-          variant="destructive"
-          onClick={async () => {
-            await api.teardown(r.id);
-            await run.reload();
-          }}
-        >
-          Tear down
-        </Button>
+        <div className="flex gap-2">
+          {r.status === "running" && (
+            <Button variant="outline" onClick={() => act(() => api.pause(r.id))}>
+              Pause
+            </Button>
+          )}
+          {r.status === "paused" && (
+            <Button variant="outline" onClick={() => act(() => api.resume(r.id))}>
+              Resume
+            </Button>
+          )}
+          <Button variant="destructive" onClick={() => act(() => api.teardown(r.id))}>
+            Tear down
+          </Button>
+        </div>
       )}
     </div>
   );

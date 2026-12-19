@@ -138,13 +138,13 @@ func (s *Store) SyncScenario(ctx context.Context, sc scenario.Scenario) (uuid.UU
 }
 
 const runColumns = `r.id, r.scenario_id, s.slug, r.team_id, r.status, COALESCE(r.status_reason, ''),
-	r.created_at, r.started_at, r.ended_at, COALESCE(r.score, 0), COALESCE(r.cluster_namespace, '')`
+	r.created_at, r.started_at, r.ended_at, r.expires_at, COALESCE(r.score, 0), COALESCE(r.cluster_namespace, '')`
 
 func scanRun(row pgx.Row) (store.Run, error) {
 	var r store.Run
 	var status string
 	err := row.Scan(&r.ID, &r.ScenarioID, &r.ScenarioSlug, &r.TeamID, &status, &r.StatusReason,
-		&r.CreatedAt, &r.StartedAt, &r.EndedAt, &r.Score, &r.Namespace)
+		&r.CreatedAt, &r.StartedAt, &r.EndedAt, &r.ExpiresAt, &r.Score, &r.Namespace)
 	r.Status = store.Status(status)
 	return r, err
 }
@@ -153,10 +153,10 @@ func scanRun(row pgx.Row) (store.Run, error) {
 func (s *Store) CreateRun(ctx context.Context, r store.Run) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO runs (id, scenario_id, team_id, status, status_reason, created_at, started_at,
-		                  ended_at, score, cluster_namespace)
-		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8, $9, NULLIF($10, ''))`,
+		                  ended_at, score, cluster_namespace, expires_at)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8, $9, NULLIF($10, ''), $11)`,
 		r.ID, r.ScenarioID, r.TeamID, string(r.Status), r.StatusReason, r.CreatedAt, r.StartedAt,
-		r.EndedAt, r.Score, r.Namespace)
+		r.EndedAt, r.Score, r.Namespace, r.ExpiresAt)
 	return err
 }
 
@@ -193,9 +193,9 @@ func (s *Store) ListRuns(ctx context.Context) ([]store.Run, error) {
 func (s *Store) UpdateRun(ctx context.Context, r store.Run) error {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE runs SET status = $2, status_reason = NULLIF($3, ''), started_at = $4, ended_at = $5,
-		                score = $6, cluster_namespace = NULLIF($7, '')
+		                score = $6, cluster_namespace = NULLIF($7, ''), expires_at = $8
 		WHERE id = $1`,
-		r.ID, string(r.Status), r.StatusReason, r.StartedAt, r.EndedAt, r.Score, r.Namespace)
+		r.ID, string(r.Status), r.StatusReason, r.StartedAt, r.EndedAt, r.Score, r.Namespace, r.ExpiresAt)
 	if err != nil {
 		return err
 	}

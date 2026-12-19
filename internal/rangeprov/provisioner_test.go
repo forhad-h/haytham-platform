@@ -195,3 +195,23 @@ func TestTeardownRefusesUnmanagedNamespace(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNotManaged", err)
 	}
 }
+
+func TestScale(t *testing.T) {
+	ctx := context.Background()
+	p, cs := newProv(t)
+	ns, err := p.Provision(ctx, Target{RunID: uuid.New(), TeamID: uuid.New()}, testScenario())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int32{0, 1} {
+		if err := p.Scale(ctx, ns, want); err != nil {
+			t.Fatal(err)
+		}
+		list, _ := cs.AppsV1().Deployments(ns).List(ctx, metav1.ListOptions{})
+		for _, d := range list.Items {
+			if *d.Spec.Replicas != want {
+				t.Errorf("%s replicas = %d, want %d", d.Name, *d.Spec.Replicas, want)
+			}
+		}
+	}
+}

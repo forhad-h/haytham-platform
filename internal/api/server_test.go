@@ -135,6 +135,8 @@ func TestRunErrors(t *testing.T) {
 		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug}, http.StatusUnprocessableEntity},
 		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "team_id": "x"}, http.StatusBadRequest},
 		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "extra": 1}, http.StatusBadRequest},
+		{http.MethodPost, "/v1/runs", map[string]any{"scenario": slug, "team_id": teamA, "duration_minutes": 5000}, http.StatusUnprocessableEntity},
+		{http.MethodPost, "/v1/runs/" + uuid.NewString() + "/pause", nil, http.StatusNotImplemented},
 		{http.MethodGet, "/v1/runs/not-a-uuid", nil, http.StatusBadRequest},
 		{http.MethodGet, "/v1/runs/" + uuid.NewString(), nil, http.StatusNotFound},
 		{http.MethodDelete, "/v1/runs/" + uuid.NewString(), nil, http.StatusNotFound},

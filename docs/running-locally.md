@@ -26,6 +26,10 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable
 To work on the UI with hot reload, run `make run-web-dev` (API with CORS for port 3000) in one shell and
 `make web-dev` in another, then open http://localhost:3000.
 
+Runs live in the orchestrator process by default. For the durable lifecycle (survives restarts, pause and
+resume), install the [Temporal CLI](https://docs.temporal.io/cli), run `make temporal-up` in one shell and
+`make run-web-temporal` in another.
+
 With authentication off every visitor is an instructor. To sign in through Keycloak instead:
 
 ```sh
