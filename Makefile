@@ -126,7 +126,9 @@ temporal-up: ## Run a Temporal dev server on :7233 (UI on :8233); needs the temp
 run-web-temporal: web-build ## Run orchestrator + dashboard with the durable lifecycle (make temporal-up first)
 	go run ./cmd/haytham-orchestrator serve --addr 127.0.0.1:8080 --web-dir web/out --temporal-address 127.0.0.1:7233
 
-KUBEVIRT_VERSION ?= $(shell curl -sSf https://storage.googleapis.com/kubevirt-prow/release/kubevirt/kubevirt/stable.txt)
+# Pinned: from v1.6 KubeVirt mounts containerDisks as Kubernetes image volumes, which kind's containerd does not
+# serve ("failed to find disk file from ImageVolume" with v1.10 in CI). v1.5 uses the classic containerDisk path.
+KUBEVIRT_VERSION ?= v1.5.2
 
 .PHONY: kubevirt-install
 kubevirt-install: ## Install KubeVirt (software emulation when the node has no /dev/kvm)
