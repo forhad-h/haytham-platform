@@ -130,8 +130,9 @@ KUBEVIRT_VERSION ?= $(shell curl -sSf https://storage.googleapis.com/kubevirt-pr
 
 .PHONY: kubevirt-install
 kubevirt-install: ## Install KubeVirt (software emulation when the node has no /dev/kvm)
-	kubectl apply -f https://github.com/kubevirt/kubevirt/releases/download/$(KUBEVIRT_VERSION)/kubevirt-operator.yaml
-	kubectl apply -f https://github.com/kubevirt/kubevirt/releases/download/$(KUBEVIRT_VERSION)/kubevirt-cr.yaml
+	@# Server-side apply: the KubeVirt CRD is too large for kubectl's last-applied annotation.
+	kubectl apply --server-side -f https://github.com/kubevirt/kubevirt/releases/download/$(KUBEVIRT_VERSION)/kubevirt-operator.yaml
+	kubectl apply --server-side -f https://github.com/kubevirt/kubevirt/releases/download/$(KUBEVIRT_VERSION)/kubevirt-cr.yaml
 	@if ! docker exec $(KIND_CLUSTER)-control-plane test -e /dev/kvm 2>/dev/null; then \
 		echo "no /dev/kvm on the kind node: enabling software emulation"; \
 		kubectl -n kubevirt patch kubevirt kubevirt --type=merge -p '{"spec":{"configuration":{"developerConfiguration":{"useEmulation":true}}}}'; \
