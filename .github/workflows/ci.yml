@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -129,6 +131,50 @@ jobs:
         with:
           name: playwright-report
           path: web/playwright-report
+
+  # KubeVirt VMs boot slowly under software emulation, so this job runs only on demand: add the
+  # "kubevirt-e2e" label to a PR or start the workflow by hand (Plan 08).
+  e2e-kubevirt:
+    name: VM hosts e2e (KubeVirt)
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'kubevirt-e2e')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Let the kind node use KVM when the runner has it
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+            sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          else
+            echo "no /dev/kvm: KubeVirt will use software emulation"
+          fi
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          version: v0.29.0
+          cluster_name: haytham-dev
+          config: deploy/kind/cluster.yaml
+          wait: 0s
+      - run: make cilium-install access-install kubevirt-install
+      - run: make build
+      - name: Start orchestrator
+        env:
+          ORCH_ARGS: --addr 127.0.0.1:8080 --policy-engine cilium
+        run: ./scripts/orchestrator.sh start
+      - name: VM e2e
+        run: ./scripts/e2e-kubevirt.sh
+      - name: Orchestrator log
+        if: always()
+        run: cat orchestrator.log
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl -n kubevirt get kubevirt,pods || true
+          kubectl get vm,vmi,pods,events -A | grep -E 'range-|NAMESPACE' || true
 
   identity-e2e:
     name: Identity e2e (Keycloak)

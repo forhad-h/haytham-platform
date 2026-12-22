@@ -55,3 +55,9 @@ make run-web-oidc       # passwords equal the usernames
 
 The same flow is checked automatically: `make web-e2e` drives the dashboard against a mocked API, and the
 `Range e2e on kind` CI job drives the real API against a kind cluster (`scripts/e2e-kind.sh`).
+
+## VM hosts (optional)
+
+Scenarios with `kind: vm` hosts need KubeVirt: `make kubevirt-install` (it uses software emulation when your
+kind node has no `/dev/kvm`, which is slow but works). Then launch **VM host demo (CirrOS)**; the run page
+shows **Console: target**, and the attacker box reaches the VM with `nc -zv target 22`.

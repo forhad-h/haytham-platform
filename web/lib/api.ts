@@ -19,6 +19,7 @@ export interface Scenario {
   mitre_techniques: string[] | null;
   objectives: Objective[];
   hosts: string[];
+  vm_hosts?: string[];
 }
 
 export interface AccessPoint {
@@ -89,6 +90,15 @@ export const apiBase = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/
 let accessToken: (() => string | undefined) | undefined;
 export function setAccessToken(get: (() => string | undefined) | undefined) {
   accessToken = get;
+}
+
+/** WebSocket URL of a VM host's VNC console, proxied by the orchestrator. */
+export function consoleSocket(runId: string, host: string): { url: string; protocols: string[] } {
+  const origin = apiBase || window.location.origin;
+  const url =
+    origin.replace(/^http/, "ws") + `/v1/runs/${encodeURIComponent(runId)}/hosts/${encodeURIComponent(host)}/vnc`;
+  const token = accessToken?.();
+  return { url, protocols: ["haytham.vnc.v1", ...(token ? [`bearer.${token}`] : [])] };
 }
 
 /** WebSocket URL of a run's terminal; the token travels as a subprotocol, never in the URL. */

@@ -18,6 +18,7 @@ function TraineeView() {
   const router = useRouter();
   const picked = useSearchParams().get("team") ?? "";
   const teams = usePoll(api.teams, 30_000);
+  const scenarios = usePoll(api.scenarios, 60_000);
   const runs = usePoll(() => api.runs(picked || undefined), 3_000, [picked]);
   const active = runs.data?.filter(isActive) ?? [];
   const instructor = me.role === "instructor";
@@ -73,7 +74,7 @@ function TraineeView() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <AccessInfo run={r} />
+              <AccessInfo run={r} vmHosts={scenarios.data?.find((s) => s.slug === r.scenario)?.vm_hosts} />
             </CardContent>
           </Card>
         ))}

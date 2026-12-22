@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/forhad-h/haytham-platform/internal/console"
 	"github.com/forhad-h/haytham-platform/internal/orchestrator"
 	"github.com/forhad-h/haytham-platform/internal/scenario"
 	"github.com/forhad-h/haytham-platform/internal/store"
@@ -53,6 +54,8 @@ type Options struct {
 	Auth Auth
 	// Terminal enables the in-browser terminal and its audit log.
 	Terminal *Terminal
+	// VNC enables the consoles of VM hosts.
+	VNC console.VNC
 }
 
 // New builds a Server with all routes registered.
@@ -72,6 +75,7 @@ func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Se
 	s.mux.HandleFunc("POST /v1/runs/{id}/pause", s.instructor(s.handleRunAction(Runs.Pause)))
 	s.mux.HandleFunc("POST /v1/runs/{id}/resume", s.instructor(s.handleRunAction(Runs.Resume)))
 	s.mux.HandleFunc("GET /v1/runs/{id}/terminal", s.authenticated(s.handleTerminal))
+	s.mux.HandleFunc("GET /v1/runs/{id}/hosts/{host}/vnc", s.authenticated(s.handleVNC))
 	s.mux.HandleFunc("GET /v1/runs/{id}/sessions", s.instructor(s.handleListSessions))
 	s.mux.HandleFunc("GET /v1/runs/{id}/sessions/{session}", s.instructor(s.handleGetSession))
 	s.mux.HandleFunc("GET /v1/teams", s.authenticated(s.handleListTeams))
@@ -145,6 +149,7 @@ type scenarioView struct {
 	MitreTechniques []string             `json:"mitre_techniques"`
 	Objectives      []scenario.Objective `json:"objectives"`
 	Hosts           []string             `json:"hosts"`
+	VMHosts         []string             `json:"vm_hosts"`
 }
 
 func (s *Server) handleScenarios(w http.ResponseWriter, _ *http.Request) {
@@ -152,13 +157,17 @@ func (s *Server) handleScenarios(w http.ResponseWriter, _ *http.Request) {
 	out := make([]scenarioView, 0, len(list))
 	for _, sc := range list {
 		hosts := make([]string, 0, len(sc.Hosts))
+		vms := []string{}
 		for _, h := range sc.Hosts {
 			hosts = append(hosts, h.Name)
+			if h.IsVM() {
+				vms = append(vms, h.Name)
+			}
 		}
 		out = append(out, scenarioView{
 			Slug: sc.Slug, Name: sc.Name, Description: sc.Description, Difficulty: sc.Difficulty,
 			Category: sc.Category, DurationMinutes: sc.DurationMinutes, MitreTechniques: sc.MitreTechniques,
-			Objectives: sc.Objectives, Hosts: hosts,
+			Objectives: sc.Objectives, Hosts: hosts, VMHosts: vms,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"scenarios": out})

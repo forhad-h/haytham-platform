@@ -56,9 +56,17 @@ type Objective struct {
 	Points      int    `json:"points"`
 }
 
-// Host is one machine in the range. In this version every host is a container.
+// Host kinds.
+const (
+	KindContainer = "container"
+	KindVM        = "vm" // a KubeVirt virtual machine booted from a containerDisk image (Plan 08)
+)
+
+// Host is one machine in the range: a container, or a KubeVirt VM whose Image is a containerDisk.
 type Host struct {
-	Name      string    `json:"name"`
+	Name string `json:"name"`
+	// Kind is "container" (the default) or "vm".
+	Kind      string    `json:"kind,omitempty"`
 	Image     string    `json:"image"`
 	Ports     []Port    `json:"ports,omitempty"`
 	Env       []EnvVar  `json:"env,omitempty"`
@@ -125,6 +133,12 @@ func (s Scenario) Validate() error {
 		if !dnsLabel.MatchString(h.Name) {
 			add("hosts[%d]: name %q must be a DNS label", i, h.Name)
 		}
+		if h.Kind != "" && h.Kind != KindContainer && h.Kind != KindVM {
+			add("hosts[%d]: kind %q must be container or vm", i, h.Kind)
+		}
+		if h.Kind == KindVM && (h.Readiness != "" || len(h.Env) > 0) {
+			add("hosts[%d]: a vm host takes no readinessPath or env (configure the image instead)", i)
+		}
 		if h.Name == "attacker" {
 			add("hosts[%d]: the name %q is reserved for the attacker box", i, h.Name)
 		}
@@ -181,7 +195,7 @@ func (s Scenario) Topology() json.RawMessage {
 	}
 	nodes := make([]node, 0, len(s.Hosts))
 	for _, h := range s.Hosts {
-		nodes = append(nodes, node{Name: h.Name, Kind: "container", Image: h.Image, Ports: h.Ports})
+		nodes = append(nodes, node{Name: h.Name, Kind: h.KindOrDefault(), Image: h.Image, Ports: h.Ports})
 	}
 	b, _ := json.Marshal(map[string]any{"nodes": nodes, "links": []any{}, "subnets": []any{}})
 	return b
@@ -238,3 +252,14 @@ func LoadDir(dir string) (Catalog, error) {
 	}
 	return cat, nil
 }
+
+// KindOrDefault is the host's kind, container when unset.
+func (h Host) KindOrDefault() string {
+	if h.Kind == "" {
+		return KindContainer
+	}
+	return h.Kind
+}
+
+// IsVM reports whether the host is a KubeVirt VM.
+func (h Host) IsVM() bool { return h.Kind == KindVM }

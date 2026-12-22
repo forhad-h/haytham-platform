@@ -1,0 +1,29 @@
+# A VM host next to the attacker box (Plan 08). Needs KubeVirt (make kubevirt-install). CirrOS is a
+# tiny test image whose login is printed on its console (cirros / gocubsgo); swap in a containerDisk of
+# Metasploitable or another vulnerable OS for real exercises.
+slug: vm-demo
+name: VM host demo (CirrOS)
+description: >-
+  One small Linux VM booted with KubeVirt. Open its console from the run page, or reach its SSH port
+  from the attacker box (nc -zv target 22).
+difficulty: beginner
+category: ctf
+durationMinutes: 60
+mitreTechniques:
+  - T1021.004  # Remote Services: SSH
+objectives:
+  - id: reach-ssh
+    description: Find the VM's open SSH port from the attacker box.
+    points: 50
+  - id: console-login
+    description: Log in on the VM's console.
+    points: 50
+hosts:
+  - name: target
+    kind: vm
+    image: quay.io/kubevirt/cirros-container-disk-demo
+    ports:
+      - name: ssh
+        port: 22
+    resources:
+      memoryLimit: 128Mi

@@ -62,6 +62,12 @@ func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scena
 		if _, err := cs.CoreV1().Services(ns).Create(ctx, BuildService(t, sc, h), metav1.CreateOptions{}); ignoreExists(err) != nil {
 			return ns, fmt.Errorf("create service %s: %w", h.Name, err)
 		}
+		if h.IsVM() {
+			if err := p.createVM(ctx, t, sc, h); err != nil {
+				return ns, err
+			}
+			continue
+		}
 		dep, err := BuildDeployment(t, sc, h)
 		if err != nil {
 			return ns, err
@@ -87,7 +93,12 @@ func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scena
 // WaitReady blocks until every host in the range has a ready replica or ctx ends.
 func (p *Provisioner) WaitReady(ctx context.Context, ns string, sc scenario.Scenario) error {
 	names := make([]string, 0, len(sc.Hosts)+1)
+	var vms []string
 	for _, h := range sc.Hosts {
+		if h.IsVM() {
+			vms = append(vms, h.Name)
+			continue
+		}
 		names = append(names, h.Name)
 	}
 	if p.AttackerImage != "" {
@@ -104,6 +115,11 @@ func (p *Provisioner) WaitReady(ctx context.Context, ns string, sc scenario.Scen
 			}
 			if d.Status.ReadyReplicas < 1 {
 				return false, nil
+			}
+		}
+		for _, name := range vms {
+			if ok, err := p.vmReady(ctx, ns, name); err != nil || !ok {
+				return false, err
 			}
 		}
 		return true, nil
@@ -164,6 +180,9 @@ func (p *Provisioner) Scale(ctx context.Context, ns string, replicas int32) erro
 		if _, err := p.Client.AppsV1().Deployments(ns).Update(ctx, d, metav1.UpdateOptions{}); err != nil {
 			return fmt.Errorf("scale %s: %w", d.Name, err)
 		}
+	}
+	if err := p.scaleVMs(ctx, ns, replicas); err != nil {
+		return err
 	}
 	p.Log.Info("range scaled", "namespace", ns, "replicas", replicas)
 	return nil
