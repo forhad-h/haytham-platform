@@ -16,6 +16,9 @@ temporal:
   address: ""
   namespace: default
 
+# Range isolation objects: cilium (CiliumNetworkPolicy; needs Cilium as the CNI) or kubernetes.
+policyEngine: cilium
+
 # The shared access gateway (deploy/access/gateway.yaml) that routes trainees to their ranges.
 access:
   domain: range.localhost

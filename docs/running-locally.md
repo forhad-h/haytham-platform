@@ -17,6 +17,10 @@ make web-install
 make run-web            # builds web/out, then serves API + dashboard on http://127.0.0.1:8080
 ```
 
+Ranges are isolated with Kubernetes NetworkPolicies unless you pass `--policy-engine cilium` (as CI does),
+which uses CiliumNetworkPolicies and lets scenarios allow named internet hosts. To watch flows, including
+the drops between teams: `kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdict DROPPED`.
+
 Runs are kept in memory unless `DATABASE_URL` points at Postgres:
 
 ```sh

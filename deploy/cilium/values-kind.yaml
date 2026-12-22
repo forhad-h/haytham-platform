@@ -1,4 +1,5 @@
-# Cilium on kind: enforces Kubernetes NetworkPolicy for range isolation.
+# Cilium on kind: enforces range isolation (NetworkPolicy or CiliumNetworkPolicy) and, through Hubble,
+# records every flow it forwards or drops (Plan 06).
 # See https://docs.cilium.io/en/stable/installation/kind/
 image:
   pullPolicy: IfNotPresent
@@ -6,3 +7,12 @@ ipam:
   mode: kubernetes
 operator:
   replicas: 1
+hubble:
+  enabled: true
+  relay:
+    enabled: true
+  # Flow export for range telemetry (Plan 18 reads it): JSON lines on each node.
+  export:
+    static:
+      enabled: true
+      filePath: /var/run/cilium/hubble/events.log

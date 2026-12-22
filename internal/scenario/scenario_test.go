@@ -62,3 +62,27 @@ hosts:
 		})
 	}
 }
+
+func TestEgressValidation(t *testing.T) {
+	base := `slug: x
+name: X
+difficulty: beginner
+category: ctf
+durationMinutes: 10
+objectives: [{id: a, description: b, points: 1}]
+hosts: [{name: web, image: nginx, ports: [{name: http, port: 80}]}]
+`
+	if _, err := Parse([]byte(base + "egress: [{fqdn: updates.example.org, ports: [443]}]\n")); err != nil {
+		t.Fatalf("valid egress: %v", err)
+	}
+	for _, bad := range []string{
+		"egress: [{fqdn: 'not a name', ports: [443]}]\n",
+		"egress: [{fqdn: example.org, ports: []}]\n",
+		"egress: [{fqdn: example.org, ports: [70000]}]\n",
+		"egress: [{fqdn: '*.example.org', ports: [443]}]\n",
+	} {
+		if _, err := Parse([]byte(base + bad)); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}

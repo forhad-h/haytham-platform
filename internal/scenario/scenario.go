@@ -24,6 +24,7 @@ var (
 var (
 	dnsLabel  = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 	techIDRef = regexp.MustCompile(`^T[0-9]{4}(\.[0-9]{3})?$`)
+	fqdn      = regexp.MustCompile(`^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 )
 
 // Scenario is one exercise: the hosts to run and what trainees must achieve.
@@ -37,6 +38,15 @@ type Scenario struct {
 	MitreTechniques []string    `json:"mitreTechniques,omitempty"`
 	Objectives      []Objective `json:"objectives"`
 	Hosts           []Host      `json:"hosts"`
+	// Egress lists internet destinations the range may reach, by name. Everything else stays blocked.
+	// It needs the Cilium policy engine.
+	Egress []Egress `json:"egress,omitempty"`
+}
+
+// Egress allows TCP to one host name outside the range.
+type Egress struct {
+	FQDN  string  `json:"fqdn"`
+	Ports []int32 `json:"ports"`
 }
 
 // Objective is something a trainee is scored on.
@@ -139,6 +149,19 @@ func (s Scenario) Validate() error {
 			}
 			if _, err := resource.ParseQuantity(q); err != nil {
 				add("hosts[%d]: invalid resource quantity %q", i, q)
+			}
+		}
+	}
+	for i, e := range s.Egress {
+		if !fqdn.MatchString(e.FQDN) {
+			add("egress[%d]: %q is not a fully qualified host name", i, e.FQDN)
+		}
+		if len(e.Ports) == 0 {
+			add("egress[%d]: at least one port is required", i)
+		}
+		for _, p := range e.Ports {
+			if p < 1 || p > 65535 {
+				add("egress[%d]: port %d out of range", i, p)
 			}
 		}
 	}

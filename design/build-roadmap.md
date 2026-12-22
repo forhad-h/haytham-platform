@@ -29,7 +29,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 03 | Range access gateway | 1 | done |
 | 04 | Identity: Keycloak, users, teams, roles | 1 | done |
 | 05 | Durable run lifecycle on Temporal | 1 | done |
-| 06 | Cilium policies, flow visibility and isolation suite | 1 | planned |
+| 06 | Cilium policies, flow visibility and isolation suite | 1 | done |
 | 07 | In-browser terminal (xterm.js) | 1 | planned |
 | 08 | KubeVirt VM hosts and noVNC console | 1 | planned |
 | 09 | Scenario format v1 and OCI packaging | 2 | planned |
@@ -184,6 +184,17 @@ scenarios need them); an isolation test suite that probes every pair of team nam
 namespaces; Hubble enabled with flow export for later telemetry.
 
 **Acceptance.** Isolation suite green; Hubble shows dropped cross-team flows.
+
+**As built.** `serve --policy-engine cilium` (the Helm default and the kind CI setting) isolates each range
+with CiliumNetworkPolicies instead of NetworkPolicies: same-namespace traffic, DNS to kube-dns through Cilium's
+DNS proxy, the gateway on exposed ports only, and a scenario's `egress:` list as `toFQDNs` rules (the only
+egress a range gets to the internet; the Kubernetes engine refuses such scenarios). `--policy-engine
+kubernetes` stays for clusters without Cilium. L7 HTTP rules are left until a scenario needs them; the DNS
+proxy is the L7 piece in use. Hubble and Hubble Relay are on in `deploy/cilium/values-kind.yaml`, with flows
+exported as JSON lines to `/var/run/cilium/hubble/events.log` on each node for Plan 18 to collect.
+`scripts/isolation-suite.sh` (kind CI) launches three ranges and checks every range reaches itself, no
+ordered pair of ranges can talk, no range reaches the Kubernetes API or the gateway, kube-system and an
+unrelated namespace cannot reach a range, and Hubble recorded the dropped cross-team flows.
 
 ### Plan 07 — In-browser terminal
 
@@ -346,6 +357,6 @@ namespaces, Vault for secrets.
 
 ## Running environments
 
-- **Local / CI:** kind. Containers only; Cilium from Plan 06; KubeVirt only under software emulation.
+- **Local / CI:** kind with Cilium (from Plan 01) and Hubble (from Plan 06); KubeVirt only under software emulation.
 - **Cloud:** EKS (or any conformant cluster with nested virtualisation or bare-metal nodes) for KubeVirt and
   scale tests. Terraform and Cluster API arrive when the first cloud environment is needed, not before.
