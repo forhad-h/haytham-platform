@@ -28,6 +28,7 @@ import (
 	"github.com/forhad-h/haytham-platform/internal/scenario"
 	"github.com/forhad-h/haytham-platform/internal/store"
 	"github.com/forhad-h/haytham-platform/internal/store/postgres"
+	"github.com/forhad-h/haytham-platform/internal/terminal"
 	"github.com/forhad-h/haytham-platform/internal/version"
 )
 
@@ -68,6 +69,8 @@ func serve(args []string) error {
 	temporalAddr := fs.String("temporal-address", os.Getenv("HAYTHAM_TEMPORAL_ADDRESS"), "Temporal frontend (host:port) for the durable run lifecycle; empty runs it in process (dev only)")
 	temporalNS := fs.String("temporal-namespace", envOr("HAYTHAM_TEMPORAL_NAMESPACE", "default"), "Temporal namespace")
 	policyEngine := fs.String("policy-engine", envOr("HAYTHAM_POLICY_ENGINE", string(rangeprov.PolicyKubernetes)), "range isolation objects: kubernetes (NetworkPolicy) or cilium (CiliumNetworkPolicy, adds FQDN egress)")
+	attackerImage := fs.String("attacker-image", envOr("HAYTHAM_ATTACKER_IMAGE", "docker.io/nicolaka/netshoot:v0.13"), "image of the per-range attacker box behind the browser terminal; empty turns the terminal off")
+	auditDir := fs.String("audit-dir", envOr("HAYTHAM_AUDIT_DIR", "data/terminal-audit"), "directory for terminal session audit logs")
 	gw := rangeprov.DefaultGateway()
 	fs.StringVar(&gw.Domain, "access-domain", envOr("HAYTHAM_ACCESS_DOMAIN", gw.Domain), "domain for per-run gateway routes (<run>.<domain>); empty disables routes")
 	fs.StringVar(&gw.Scheme, "access-scheme", envOr("HAYTHAM_ACCESS_SCHEME", gw.Scheme), "scheme trainees use to reach the gateway")
@@ -126,6 +129,11 @@ func serve(args []string) error {
 	}
 	prov := rangeprov.New(kube, log)
 	prov.Gateway = gw
+	prov.AttackerImage = *attackerImage
+	var term *api.Terminal
+	if *attackerImage != "" {
+		term = &api.Terminal{Exec: &terminal.Kube{Client: kube, Config: kubeCfg}, Audit: &terminal.Audit{Dir: *auditDir}}
+	}
 	switch rangeprov.PolicyEngine(*policyEngine) {
 	case rangeprov.PolicyKubernetes:
 	case rangeprov.PolicyCilium:
@@ -169,7 +177,7 @@ func serve(args []string) error {
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth}),
+		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

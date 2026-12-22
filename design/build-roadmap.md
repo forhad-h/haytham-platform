@@ -30,7 +30,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 04 | Identity: Keycloak, users, teams, roles | 1 | done |
 | 05 | Durable run lifecycle on Temporal | 1 | done |
 | 06 | Cilium policies, flow visibility and isolation suite | 1 | done |
-| 07 | In-browser terminal (xterm.js) | 1 | planned |
+| 07 | In-browser terminal (xterm.js) | 1 | done |
 | 08 | KubeVirt VM hosts and noVNC console | 1 | planned |
 | 09 | Scenario format v1 and OCI packaging | 2 | planned |
 | 10 | Multi-host topologies (Juice Shop + API + DB) | 2 | planned |
@@ -203,6 +203,18 @@ the run's namespace, over a WebSocket proxied by the orchestrator using the Kube
 audit log.
 
 **Acceptance.** e2e opens a terminal and runs `curl` against DVWA from the attacker box.
+
+**As built.** Every range gets an `attacker` Deployment (`--attacker-image`, default `nicolaka/netshoot`,
+which has curl, nmap, netcat and friends; a Kali image can be swapped in) that is an ordinary range pod, so it
+reaches its own hosts and nothing else. `GET /v1/runs/{id}/terminal` upgrades to a WebSocket
+(subprotocol `haytham.terminal.v1`; a token rides along as a `bearer.<token>` subprotocol because browsers
+cannot set headers on WebSockets) and bridges it to the Kubernetes exec API (WebSocket with SPDY fallback),
+with resize messages. Trainees can open it for their team's runs, instructors for any. Each session is a
+JSON-lines audit log (`--audit-dir`): who, when, which pod, every keystroke and the byte counts; instructors
+read it at `/v1/runs/{id}/sessions[/{session}]`. The dashboard's run and trainee pages link an xterm.js page.
+Checks: Go tests with a fake shell (auth, resize, echo, audit), a Playwright test with a mocked WebSocket,
+and in the kind e2e a Go client (`test/e2e/termcheck`) that curls DVWA from the attacker box (200), fails to
+reach the other team's DVWA, and finds the typed command in the audit log.
 
 ### Plan 08 — KubeVirt VM hosts and noVNC console
 

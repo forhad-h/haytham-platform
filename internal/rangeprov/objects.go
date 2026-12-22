@@ -240,3 +240,47 @@ func resources(r scenario.Resources) (corev1.ResourceRequirements, error) {
 	}
 	return out, nil
 }
+
+// AttackerHost is the name (and DNS name inside the range) of the trainee's attacker box.
+const AttackerHost = "attacker"
+
+// BuildAttacker returns the attacker box: a tools container (curl, nmap, netcat, ...) that idles until a
+// trainee opens a terminal into it (Plan 07). It is an ordinary range pod, so it reaches the range's
+// hosts and nothing else.
+func BuildAttacker(t Target, sc scenario.Scenario, image string) *appsv1.Deployment {
+	labels := baseLabels(t, sc)
+	labels[LabelHost] = AttackerHost
+	selector := map[string]string{LabelRun: t.RunID.String(), LabelHost: AttackerHost}
+	replicas := int32(1)
+	noToken, noLinks := false, false
+	grace := int64(1)
+	return &appsv1.Deployment{
+		ObjectMeta: metav1.ObjectMeta{Name: AttackerHost, Namespace: NamespaceFor(t.RunID), Labels: labels},
+		Spec: appsv1.DeploymentSpec{
+			Replicas: &replicas,
+			Selector: &metav1.LabelSelector{MatchLabels: selector},
+			Strategy: appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType},
+			Template: corev1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Labels: labels},
+				Spec: corev1.PodSpec{
+					Hostname:                      AttackerHost,
+					AutomountServiceAccountToken:  &noToken,
+					EnableServiceLinks:            &noLinks,
+					TerminationGracePeriodSeconds: &grace,
+					SecurityContext: &corev1.PodSecurityContext{
+						SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+					},
+					Containers: []corev1.Container{{
+						Name:    AttackerHost,
+						Image:   image,
+						Command: []string{"sleep", "infinity"},
+						Resources: corev1.ResourceRequirements{
+							Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("50m"), corev1.ResourceMemory: resource.MustParse("64Mi")},
+							Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("512Mi")},
+						},
+					}},
+				},
+			},
+		},
+	}
+}

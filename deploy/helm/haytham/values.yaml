@@ -16,6 +16,9 @@ temporal:
   address: ""
   namespace: default
 
+# Per-range attacker box behind the browser terminal; empty turns the terminal off.
+attackerImage: docker.io/nicolaka/netshoot:v0.13
+
 # Range isolation objects: cilium (CiliumNetworkPolicy; needs Cilium as the CNI) or kubernetes.
 policyEngine: cilium
 

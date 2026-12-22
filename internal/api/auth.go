@@ -113,10 +113,21 @@ func (s *Server) principal(ctx context.Context, raw string) (Principal, error) {
 	return Principal{User: u, Role: role, Teams: teams}, nil
 }
 
+// bearerProtocol prefixes a token passed as a WebSocket subprotocol, because browsers cannot set an
+// Authorization header on a WebSocket. Tokens never go in URLs, where logs would keep them.
+const bearerProtocol = "bearer."
+
 func bearer(r *http.Request) (string, bool) {
 	h := r.Header.Get("Authorization")
 	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
 		return strings.TrimSpace(h[7:]), true
+	}
+	for _, line := range r.Header.Values("Sec-WebSocket-Protocol") {
+		for _, p := range strings.Split(line, ",") {
+			if p = strings.TrimSpace(p); strings.HasPrefix(p, bearerProtocol) {
+				return strings.TrimPrefix(p, bearerProtocol), true
+			}
+		}
 	}
 	return "", false
 }

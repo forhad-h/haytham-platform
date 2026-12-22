@@ -63,3 +63,6 @@ bin/
 # Playwright
 web/test-results/
 web/playwright-report/
+
+# Terminal audit logs from local runs
+data/

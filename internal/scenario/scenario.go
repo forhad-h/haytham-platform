@@ -125,6 +125,9 @@ func (s Scenario) Validate() error {
 		if !dnsLabel.MatchString(h.Name) {
 			add("hosts[%d]: name %q must be a DNS label", i, h.Name)
 		}
+		if h.Name == "attacker" {
+			add("hosts[%d]: the name %q is reserved for the attacker box", i, h.Name)
+		}
 		if seen[h.Name] {
 			add("hosts[%d]: duplicate host name %q", i, h.Name)
 		}
