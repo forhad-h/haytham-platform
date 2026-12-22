@@ -21,6 +21,10 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [get, list, watch]
+  # The browser terminal execs a shell in each range's attacker box.
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create, get]
   - apiGroups: [apps]
     resources: [deployments]
     verbs: [get, list, watch, create, delete, patch, update]

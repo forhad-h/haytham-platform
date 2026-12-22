@@ -51,6 +51,8 @@ type Options struct {
 	CORSOrigin string
 	// Auth configures authentication; the zero value turns it off.
 	Auth Auth
+	// Terminal enables the in-browser terminal and its audit log.
+	Terminal *Terminal
 }
 
 // New builds a Server with all routes registered.
@@ -69,6 +71,9 @@ func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Se
 	s.mux.HandleFunc("DELETE /v1/runs/{id}", s.instructor(s.handleDeleteRun))
 	s.mux.HandleFunc("POST /v1/runs/{id}/pause", s.instructor(s.handleRunAction(Runs.Pause)))
 	s.mux.HandleFunc("POST /v1/runs/{id}/resume", s.instructor(s.handleRunAction(Runs.Resume)))
+	s.mux.HandleFunc("GET /v1/runs/{id}/terminal", s.authenticated(s.handleTerminal))
+	s.mux.HandleFunc("GET /v1/runs/{id}/sessions", s.instructor(s.handleListSessions))
+	s.mux.HandleFunc("GET /v1/runs/{id}/sessions/{session}", s.instructor(s.handleGetSession))
 	s.mux.HandleFunc("GET /v1/teams", s.authenticated(s.handleListTeams))
 	s.mux.HandleFunc("POST /v1/teams", s.instructor(s.handleCreateTeam))
 	s.mux.HandleFunc("GET /v1/teams/{id}", s.authenticated(s.handleGetTeam))

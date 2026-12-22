@@ -169,6 +169,18 @@ DB_CODE=$(gateway_probe gw-probe-db "http://dvwa-db.$NS_A.svc.cluster.local:3306
 expect_blocked "$DB_CODE" "gateway -> team A's database"
 expect_blocked "$(probe "$NS_B" probe-via-gateway "http://haytham-gateway.haytham-access.svc.cluster.local/login.php")" "team B range -> access gateway"
 
+log "Browser terminal: the attacker box reaches its own DVWA and nothing else (Plan 07)"
+go run ./test/e2e/termcheck -api "$API" -run "$RUN_A" \
+  -cmd 'curl -s -o /dev/null -w "CODE:%{http_code}\n" http://dvwa/login.php' -want CODE:200
+go run ./test/e2e/termcheck -api "$API" -run "$RUN_A" \
+  -cmd "curl -s -o /dev/null --max-time 5 -w 'XTEAM:%{http_code}\n' http://dvwa.$NS_B.svc.cluster.local/login.php" -want XTEAM:000
+SESSIONS=$(api "$API/v1/runs/$RUN_A/sessions")
+[[ $(jq '.sessions | length' <<<"$SESSIONS") -ge 2 ]] || fail "terminal sessions not recorded: $SESSIONS"
+SID=$(jq -r '.sessions[-1].id' <<<"$SESSIONS")
+api "$API/v1/runs/$RUN_A/sessions/$SID" | jq -e '[.events[] | select(.type == "input") | .data] | join("") | contains("curl")' >/dev/null ||
+  fail "audit log of session $SID does not contain the typed command"
+echo "   ok: sessions are in the audit log with what was typed"
+
 log "Tearing the runs down"
 api -X DELETE "$API/v1/runs/$RUN_A" >/dev/null
 api -X DELETE "$API/v1/runs/$RUN_B" >/dev/null

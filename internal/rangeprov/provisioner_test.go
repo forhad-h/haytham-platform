@@ -215,3 +215,32 @@ func TestScale(t *testing.T) {
 		}
 	}
 }
+
+func TestAttackerBox(t *testing.T) {
+	ctx := context.Background()
+	p, cs := newProv(t)
+	p.AttackerImage = "example.org/tools:1"
+	ns, err := p.Provision(ctx, Target{RunID: uuid.New(), TeamID: uuid.New()}, testScenario())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := cs.AppsV1().Deployments(ns).Get(ctx, AttackerHost, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := d.Spec.Template.Spec.Containers[0]
+	if c.Image != "example.org/tools:1" || d.Spec.Template.Labels[LabelHost] != AttackerHost || *d.Spec.Template.Spec.AutomountServiceAccountToken {
+		t.Fatalf("attacker = %+v", d.Spec.Template)
+	}
+	// WaitReady waits for the attacker too.
+	wctx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	for _, name := range []string{"web", "db"} {
+		dep, _ := cs.AppsV1().Deployments(ns).Get(ctx, name, metav1.GetOptions{})
+		dep.Status.ReadyReplicas = 1
+		_, _ = cs.AppsV1().Deployments(ns).UpdateStatus(ctx, dep, metav1.UpdateOptions{})
+	}
+	if err := p.WaitReady(wctx, ns, testScenario()); err == nil {
+		t.Fatal("WaitReady returned before the attacker box was ready")
+	}
+}

@@ -91,6 +91,14 @@ export function setAccessToken(get: (() => string | undefined) | undefined) {
   accessToken = get;
 }
 
+/** WebSocket URL of a run's terminal; the token travels as a subprotocol, never in the URL. */
+export function terminalSocket(runId: string): { url: string; protocols: string[] } {
+  const origin = apiBase || window.location.origin;
+  const url = origin.replace(/^http/, "ws") + `/v1/runs/${encodeURIComponent(runId)}/terminal`;
+  const token = accessToken?.();
+  return { url, protocols: ["haytham.terminal.v1", ...(token ? [`bearer.${token}`] : [])] };
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = accessToken?.();
   const res = await fetch(apiBase + path, {

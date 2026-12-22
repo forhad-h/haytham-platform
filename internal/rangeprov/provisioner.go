@@ -29,6 +29,8 @@ type Provisioner struct {
 	// Policies picks NetworkPolicy or CiliumNetworkPolicy; Dynamic is needed for the latter.
 	Policies PolicyEngine
 	Dynamic  dynamic.Interface
+	// AttackerImage, when set, adds an attacker box to every range for the in-browser terminal.
+	AttackerImage string
 }
 
 // New returns a Provisioner that polls every two seconds and creates no gateway routes.
@@ -68,6 +70,11 @@ func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scena
 			return ns, fmt.Errorf("create deployment %s: %w", h.Name, err)
 		}
 	}
+	if p.AttackerImage != "" {
+		if _, err := cs.AppsV1().Deployments(ns).Create(ctx, BuildAttacker(t, sc, p.AttackerImage), metav1.CreateOptions{}); ignoreExists(err) != nil {
+			return ns, fmt.Errorf("create attacker box: %w", err)
+		}
+	}
 	if ing := p.Gateway.BuildIngress(t, sc); ing != nil {
 		if _, err := cs.NetworkingV1().Ingresses(ns).Create(ctx, ing, metav1.CreateOptions{}); ignoreExists(err) != nil {
 			return ns, fmt.Errorf("create gateway route: %w", err)
@@ -79,9 +86,16 @@ func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scena
 
 // WaitReady blocks until every host in the range has a ready replica or ctx ends.
 func (p *Provisioner) WaitReady(ctx context.Context, ns string, sc scenario.Scenario) error {
+	names := make([]string, 0, len(sc.Hosts)+1)
+	for _, h := range sc.Hosts {
+		names = append(names, h.Name)
+	}
+	if p.AttackerImage != "" {
+		names = append(names, AttackerHost)
+	}
 	return wait.PollUntilContextCancel(ctx, p.PollInterval, true, func(ctx context.Context) (bool, error) {
-		for _, h := range sc.Hosts {
-			d, err := p.Client.AppsV1().Deployments(ns).Get(ctx, h.Name, metav1.GetOptions{})
+		for _, name := range names {
+			d, err := p.Client.AppsV1().Deployments(ns).Get(ctx, name, metav1.GetOptions{})
 			if err != nil {
 				if apierrors.IsNotFound(err) {
 					return false, nil
