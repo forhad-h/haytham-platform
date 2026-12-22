@@ -74,15 +74,24 @@ jobs:
         run: make access-install
       - name: Build orchestrator
         run: make build
-      - name: Start orchestrator
+      - name: Start Temporal dev server
+        run: |
+          curl -sSf https://temporal.download/cli.sh | sh
+          nohup "$HOME/.temporalio/bin/temporal" server start-dev --headless --ip 127.0.0.1 > temporal.log 2>&1 &
+          for i in $(seq 1 60); do nc -z 127.0.0.1 7233 && exit 0; sleep 1; done
+          cat temporal.log; exit 1
+      - name: Start orchestrator (Temporal lifecycle)
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable
-        run: |
-          nohup ./bin/haytham-orchestrator serve --addr 127.0.0.1:8080 > orchestrator.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/healthz && exit 0; sleep 1; done
-          cat orchestrator.log; exit 1
+          ORCH_ARGS: --addr 127.0.0.1:8080 --temporal-address 127.0.0.1:7233
+        run: ./scripts/orchestrator.sh start
       - name: Run e2e
         run: ./scripts/e2e-kind.sh
+      - name: Durable lifecycle e2e (crash, pause/resume, expiry)
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable
+          ORCH_ARGS: --addr 127.0.0.1:8080 --temporal-address 127.0.0.1:7233
+        run: ./scripts/e2e-temporal.sh
       - name: Orchestrator log
         if: always()
         run: cat orchestrator.log
@@ -92,6 +101,7 @@ jobs:
           kubectl get ns --show-labels
           kubectl get all,networkpolicy,ingress,events -A | grep -E 'range-|e2e-|haytham-|NAMESPACE' || true
           kubectl -n haytham-access logs deploy/haytham-gateway --tail=100 || true
+          tail -100 temporal.log || true
 
   web:
     name: Web (lint, typecheck, build)

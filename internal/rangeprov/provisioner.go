@@ -138,3 +138,24 @@ func ignoreExists(err error) error {
 	}
 	return err
 }
+
+// Scale sets every range host to replicas: 0 pauses a range (its namespace, policies and services stay),
+// 1 brings it back.
+func (p *Provisioner) Scale(ctx context.Context, ns string, replicas int32) error {
+	list, err := p.Client.AppsV1().Deployments(ns).List(ctx, metav1.ListOptions{LabelSelector: LabelManagedBy + "=" + ManagedBy})
+	if err != nil {
+		return err
+	}
+	for i := range list.Items {
+		d := &list.Items[i]
+		if d.Spec.Replicas != nil && *d.Spec.Replicas == replicas {
+			continue
+		}
+		d.Spec.Replicas = &replicas
+		if _, err := p.Client.AppsV1().Deployments(ns).Update(ctx, d, metav1.UpdateOptions{}); err != nil {
+			return fmt.Errorf("scale %s: %w", d.Name, err)
+		}
+	}
+	p.Log.Info("range scaled", "namespace", ns, "replicas", replicas)
+	return nil
+}

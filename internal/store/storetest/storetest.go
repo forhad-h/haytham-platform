@@ -75,12 +75,14 @@ func Run(t *testing.T, s store.Store) {
 		}
 
 		started := now.Add(time.Minute)
-		got.Status, got.StartedAt = store.StatusRunning, &started
+		expires := started.Add(time.Hour)
+		got.Status, got.StartedAt, got.ExpiresAt = store.StatusRunning, &started, &expires
 		if err := s.UpdateRun(ctx, got); err != nil {
 			t.Fatal(err)
 		}
 		got, _ = s.GetRun(ctx, r.ID)
-		if got.Status != store.StatusRunning || got.StartedAt == nil || !got.StartedAt.Equal(started) {
+		if got.Status != store.StatusRunning || got.StartedAt == nil || !got.StartedAt.Equal(started) ||
+			got.ExpiresAt == nil || !got.ExpiresAt.Equal(expires) {
 			t.Fatalf("after update = %+v", got)
 		}
 
