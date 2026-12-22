@@ -21,6 +21,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/forhad-h/haytham-platform/internal/api"
+	"github.com/forhad-h/haytham-platform/internal/console"
 	"github.com/forhad-h/haytham-platform/internal/identity"
 	"github.com/forhad-h/haytham-platform/internal/orchestrator"
 	"github.com/forhad-h/haytham-platform/internal/rangeprov"
@@ -134,13 +135,18 @@ func serve(args []string) error {
 	if *attackerImage != "" {
 		term = &api.Terminal{Exec: &terminal.Kube{Client: kube, Config: kubeCfg}, Audit: &terminal.Audit{Dir: *auditDir}}
 	}
+	// The dynamic client creates CiliumNetworkPolicies and KubeVirt VMs.
+	if prov.Dynamic, err = dynamic.NewForConfig(kubeCfg); err != nil {
+		return fmt.Errorf("kubernetes dynamic client: %w", err)
+	}
+	vnc, err := console.NewKubeVirt(kubeCfg)
+	if err != nil {
+		return fmt.Errorf("vnc dialer: %w", err)
+	}
 	switch rangeprov.PolicyEngine(*policyEngine) {
 	case rangeprov.PolicyKubernetes:
 	case rangeprov.PolicyCilium:
 		prov.Policies = rangeprov.PolicyCilium
-		if prov.Dynamic, err = dynamic.NewForConfig(kubeCfg); err != nil {
-			return fmt.Errorf("kubernetes dynamic client: %w", err)
-		}
 	default:
 		return fmt.Errorf("--policy-engine must be kubernetes or cilium, not %q", *policyEngine)
 	}
@@ -177,7 +183,7 @@ func serve(args []string) error {
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term}),
+		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

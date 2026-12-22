@@ -16,6 +16,7 @@ function RunDetail() {
   const id = useSearchParams().get("id") ?? "";
   const me = useMe();
   const run = usePoll(() => api.run(id), 3_000, [id]);
+  const scenarios = usePoll(api.scenarios, 60_000);
   const [actionError, setActionError] = useState<string>();
   async function act(f: () => Promise<unknown>) {
     setActionError(undefined);
@@ -83,7 +84,7 @@ function RunDetail() {
             <CardTitle>Access</CardTitle>
           </CardHeader>
           <CardContent>
-            <AccessInfo run={r} />
+            <AccessInfo run={r} vmHosts={scenarios.data?.find((s) => s.slug === r.scenario)?.vm_hosts} />
           </CardContent>
         </Card>
       </div>

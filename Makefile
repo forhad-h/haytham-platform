@@ -126,6 +126,21 @@ temporal-up: ## Run a Temporal dev server on :7233 (UI on :8233); needs the temp
 run-web-temporal: web-build ## Run orchestrator + dashboard with the durable lifecycle (make temporal-up first)
 	go run ./cmd/haytham-orchestrator serve --addr 127.0.0.1:8080 --web-dir web/out --temporal-address 127.0.0.1:7233
 
+# Pinned: from v1.6 KubeVirt mounts containerDisks as Kubernetes image volumes, which kind's containerd does not
+# serve ("failed to find disk file from ImageVolume" with v1.10 in CI). v1.5 uses the classic containerDisk path.
+KUBEVIRT_VERSION ?= v1.5.2
+
+.PHONY: kubevirt-install
+kubevirt-install: ## Install KubeVirt (software emulation when the node has no /dev/kvm)
+	@# Server-side apply: the KubeVirt CRD is too large for kubectl's last-applied annotation.
+	kubectl apply --server-side -f https://github.com/kubevirt/kubevirt/releases/download/$(KUBEVIRT_VERSION)/kubevirt-operator.yaml
+	kubectl apply --server-side -f https://github.com/kubevirt/kubevirt/releases/download/$(KUBEVIRT_VERSION)/kubevirt-cr.yaml
+	@if ! docker exec $(KIND_CLUSTER)-control-plane test -e /dev/kvm 2>/dev/null; then \
+		echo "no /dev/kvm on the kind node: enabling software emulation"; \
+		kubectl -n kubevirt patch kubevirt kubevirt --type=merge -p '{"spec":{"configuration":{"developerConfiguration":{"useEmulation":true}}}}'; \
+	fi
+	kubectl -n kubevirt wait kubevirt kubevirt --for=condition=Available --timeout=600s
+
 .PHONY: kind-down
 kind-down: ## Delete the local kind cluster
 	kind delete cluster --name $(KIND_CLUSTER)

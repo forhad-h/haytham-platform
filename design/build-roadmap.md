@@ -31,7 +31,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 05 | Durable run lifecycle on Temporal | 1 | done |
 | 06 | Cilium policies, flow visibility and isolation suite | 1 | done |
 | 07 | In-browser terminal (xterm.js) | 1 | done |
-| 08 | KubeVirt VM hosts and noVNC console | 1 | planned |
+| 08 | KubeVirt VM hosts and noVNC console | 1 | done |
 | 09 | Scenario format v1 and OCI packaging | 2 | planned |
 | 10 | Multi-host topologies (Juice Shop + API + DB) | 2 | planned |
 | 11 | Routed segments: VyOS / Open vSwitch | 2 | planned |
@@ -223,6 +223,19 @@ reach the other team's DVWA, and finds the typed command in the audit log.
 
 **Acceptance.** A VM host boots and is reachable from the attacker box. Needs a runner with `/dev/kvm` or
 long timeouts under emulation; the e2e job is gated behind a label until such a runner exists.
+
+**As built.** Scenario hosts take `kind: vm`; their `image` is a containerDisk. The provisioner creates a
+KubeVirt VirtualMachine (masquerade networking, memory from `memoryLimit`) whose pod carries the same labels
+as a container host, so the host's Service, the range policies and the gateway apply unchanged. Readiness waits
+for the VMI's Ready condition; pause and resume set `runStrategy` to Halted and Always. The console is proxied by
+the orchestrator rather than the gateway: `GET /v1/runs/{id}/hosts/{host}/vnc` (subprotocol `haytham.vnc.v1`)
+dials KubeVirt's VNC subresource with the orchestrator's credentials, so it shares the terminal's auth and
+audit log; the dashboard shows it with noVNC. `make kubevirt-install` installs KubeVirt v1.5 (newer releases mount
+containerDisks as image volumes, which kind's containerd does not serve) and turns on software emulation when
+the kind node has no `/dev/kvm`. `scenarios/vm-demo` boots CirrOS.
+Unit tests cover the VM objects, readiness, pause and the console proxy. The `VM hosts e2e (KubeVirt)` CI job
+(on the `kubevirt-e2e` PR label or by hand) boots the VM, reaches its SSH port from the attacker box and reads
+the RFB banner through the console proxy.
 
 ---
 

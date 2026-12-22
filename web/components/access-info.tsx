@@ -4,14 +4,25 @@ import { buttonVariants } from "@/components/ui/button";
 import type { Run } from "@/lib/api";
 
 /** Tells a trainee how to reach the services in their range. */
-export function AccessInfo({ run }: { run: Run }) {
+export function AccessInfo({ run, vmHosts = [] }: { run: Run; vmHosts?: string[] }) {
   if (run.status !== "running") {
     return <p className="text-sm text-muted-foreground">Access details appear once the range is running.</p>;
   }
   const terminal = (
-    <Link href={`/terminal/?run=${run.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-      Open terminal
-    </Link>
+    <div className="flex flex-wrap gap-2">
+      <Link href={`/terminal/?run=${run.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+        Open terminal
+      </Link>
+      {vmHosts.map((h) => (
+        <Link
+          key={h}
+          href={`/console/?run=${run.id}&host=${encodeURIComponent(h)}`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          Console: {h}
+        </Link>
+      ))}
+    </div>
   );
   if (run.access && run.access.length > 0) {
     return (
