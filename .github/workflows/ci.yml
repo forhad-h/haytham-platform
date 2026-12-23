@@ -94,6 +94,8 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable
           ORCH_ARGS: --addr 127.0.0.1:8080 --temporal-address 127.0.0.1:7233 --policy-engine cilium --traffic-image haytham-traffic:dev --caldera-image ghcr.io/mitre/caldera:5.2.0 --prepull
         run: ./scripts/orchestrator.sh start
+      - name: Platform metrics endpoint (Plan 14)
+        run: curl -sf http://127.0.0.1:8080/metrics | grep -q haytham_runs_active
       - name: Run e2e
         run: ./scripts/e2e-kind.sh
       - name: Isolation suite (every team pair, platform namespaces, Hubble)

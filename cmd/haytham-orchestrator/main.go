@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
 	"go.temporal.io/sdk/client"
 	tlog "go.temporal.io/sdk/log"
 	"k8s.io/client-go/dynamic"
@@ -25,6 +27,7 @@ import (
 	"github.com/forhad-h/haytham-platform/internal/console"
 	"github.com/forhad-h/haytham-platform/internal/emulation"
 	"github.com/forhad-h/haytham-platform/internal/identity"
+	"github.com/forhad-h/haytham-platform/internal/obs"
 	"github.com/forhad-h/haytham-platform/internal/orchestrator"
 	"github.com/forhad-h/haytham-platform/internal/playbook"
 	"github.com/forhad-h/haytham-platform/internal/rangeprov"
@@ -81,6 +84,8 @@ func serve(args []string) error {
 	calderaImage := fs.String("caldera-image", envOr("HAYTHAM_CALDERA_IMAGE", ""), "image of the per-range MITRE Caldera server for scenarios with emulation, e.g. ghcr.io/mitre/caldera:5.2.0; empty turns emulation off")
 	prepull := fs.Bool("prepull", envOr("HAYTHAM_PREPULL", "") == "true", "keep every catalog image on every node with a pre-pull DaemonSet in namespace "+rangeprov.PrepullNamespace)
 	auditDir := fs.String("audit-dir", envOr("HAYTHAM_AUDIT_DIR", "data/terminal-audit"), "directory for terminal session audit logs")
+	otlpEndpoint := fs.String("otlp-endpoint", envOr("OTEL_EXPORTER_OTLP_ENDPOINT", ""), "OTLP/gRPC collector host:port for platform traces (for example al-Idrisi's Collector); empty keeps metrics on /metrics only")
+	otlpInsecure := fs.Bool("otlp-insecure", envOr("HAYTHAM_OTLP_INSECURE", "") == "true", "send OTLP over plaintext gRPC (dev collectors without TLS)")
 	gw := rangeprov.DefaultGateway()
 	fs.StringVar(&gw.Domain, "access-domain", envOr("HAYTHAM_ACCESS_DOMAIN", gw.Domain), "domain for per-run gateway routes (<run>.<domain>); empty disables routes")
 	fs.StringVar(&gw.Scheme, "access-scheme", envOr("HAYTHAM_ACCESS_SCHEME", gw.Scheme), "scheme trainees use to reach the gateway")
@@ -94,6 +99,26 @@ func serve(args []string) error {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Platform observability (Plan 14): metrics on /metrics, and traces to an OTLP collector (for
+	// example al-Idrisi's) when --otlp-endpoint is set.
+	obsProvider, err := obs.Setup(ctx, obs.Config{
+		ServiceName: "haytham-orchestrator", ServiceVersion: version.String(),
+		OTLPEndpoint: *otlpEndpoint, OTLPInsecure: *otlpInsecure,
+	})
+	if err != nil {
+		return fmt.Errorf("observability: %w", err)
+	}
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := obsProvider.Shutdown(shutdownCtx); err != nil {
+			log.Warn("observability shutdown", "err", err)
+		}
+	}()
+	if *otlpEndpoint != "" {
+		log.Info("exporting traces to OTLP collector", "endpoint", *otlpEndpoint)
+	}
 
 	catalog, err := scenario.LoadDir(*scenariosDir)
 	if err != nil {
@@ -231,9 +256,30 @@ func serve(args []string) error {
 		runs = mgr
 	}
 
+	if err := obsProvider.ObserveActiveRuns(func(ctx context.Context) int64 {
+		list, err := runs.List(ctx)
+		if err != nil {
+			return 0
+		}
+		var active int64
+		for _, r := range list {
+			if r.Status == store.StatusPending || r.Status == store.StatusRunning || r.Status == store.StatusPaused {
+				active++
+			}
+		}
+		return active
+	}); err != nil {
+		return fmt.Errorf("active-runs metric: %w", err)
+	}
+
+	apiHandler := api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc, Telemetry: telemetrySvc})
+	// /metrics is scraped directly; every other route is traced and request-metered via OpenTelemetry.
+	top := http.NewServeMux()
+	top.Handle("GET /metrics", obsProvider.MetricsHandler())
+	top.Handle("/", otelhttp.NewHandler(apiHandler, "haytham", otelhttp.WithMeterProvider(otel.GetMeterProvider())))
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc, Telemetry: telemetrySvc}),
+		Handler:           top,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
