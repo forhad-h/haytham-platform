@@ -26,8 +26,12 @@ CI runs the same on `main`, by hand, and on pull requests labelled `scale-bench`
 
 | Where | Hosts | Images | All hosts ready |
 |---|---|---|---|
-| kind, 3 nodes, GitHub runner (4 vCPU, 16 GB) | 50 | cold | see the PR that added this (filled in from CI) |
-| kind, 3 nodes, GitHub runner | 50 | pre-pulled | see above |
+| kind, 3 nodes, GitHub runner (4 vCPU, 16 GB), PR #13, Dec 23 | 50 (10 ranges) | cold | 18 s (p50 range 14 s) |
+| same, second run | 50 (10 ranges) | pre-pulled (8 s to pre-pull) | 24 s (p50 range 17 s) |
+
+The benchmark image is small, so "cold" here is mostly scheduling and readiness; the second run was
+slower because the first run's namespaces were still terminating. Pre-pull matters for heavy images
+(Caldera is about 930 MB compressed); the kind e2e job now starts the orchestrator with `--prepull`.
 | Cloud (target: 200 hosts in under 10 minutes) | 200 | pre-pulled | not measured yet: needs the first cloud environment |
 
 To measure the cloud target: point `--kubeconfig` at the cluster and run

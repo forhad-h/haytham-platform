@@ -22,6 +22,7 @@ import (
 
 	"github.com/forhad-h/haytham-platform/internal/api"
 	"github.com/forhad-h/haytham-platform/internal/console"
+	"github.com/forhad-h/haytham-platform/internal/emulation"
 	"github.com/forhad-h/haytham-platform/internal/identity"
 	"github.com/forhad-h/haytham-platform/internal/orchestrator"
 	"github.com/forhad-h/haytham-platform/internal/rangeprov"
@@ -74,6 +75,7 @@ func serve(args []string) error {
 	policyEngine := fs.String("policy-engine", envOr("HAYTHAM_POLICY_ENGINE", string(rangeprov.PolicyKubernetes)), "range isolation objects: kubernetes (NetworkPolicy) or cilium (CiliumNetworkPolicy, adds FQDN egress)")
 	attackerImage := fs.String("attacker-image", envOr("HAYTHAM_ATTACKER_IMAGE", "docker.io/nicolaka/netshoot:v0.13"), "image of the per-range attacker box behind the browser terminal; empty turns the terminal off")
 	trafficImage := fs.String("traffic-image", envOr("HAYTHAM_TRAFFIC_IMAGE", ""), "image of the background traffic agent (haytham-traffic); empty skips scenarios' traffic profiles")
+	calderaImage := fs.String("caldera-image", envOr("HAYTHAM_CALDERA_IMAGE", ""), "image of the per-range MITRE Caldera server for scenarios with emulation, e.g. ghcr.io/mitre/caldera:5.2.0; empty turns emulation off")
 	prepull := fs.Bool("prepull", envOr("HAYTHAM_PREPULL", "") == "true", "keep every catalog image on every node with a pre-pull DaemonSet in namespace "+rangeprov.PrepullNamespace)
 	auditDir := fs.String("audit-dir", envOr("HAYTHAM_AUDIT_DIR", "data/terminal-audit"), "directory for terminal session audit logs")
 	gw := rangeprov.DefaultGateway()
@@ -136,9 +138,14 @@ func serve(args []string) error {
 	prov.Gateway = gw
 	prov.AttackerImage = *attackerImage
 	prov.TrafficImage = *trafficImage
+	prov.CalderaImage = *calderaImage
 	var term *api.Terminal
 	if *attackerImage != "" {
 		term = &api.Terminal{Exec: &terminal.Kube{Client: kube, Config: kubeCfg}, Audit: &terminal.Audit{Dir: *auditDir}}
+	}
+	var emu api.Emulator
+	if *calderaImage != "" {
+		emu = &emulation.Caldera{Exec: &emulation.Kube{Client: kube, Config: kubeCfg}}
 	}
 	// The dynamic client creates CiliumNetworkPolicies and KubeVirt VMs.
 	if prov.Dynamic, err = dynamic.NewForConfig(kubeCfg); err != nil {
@@ -149,7 +156,7 @@ func serve(args []string) error {
 		return fmt.Errorf("vnc dialer: %w", err)
 	}
 	if *prepull {
-		images := rangeprov.CatalogImages(catalog.List(), *attackerImage, *trafficImage)
+		images := rangeprov.CatalogImages(catalog.List(), *attackerImage, *trafficImage, *calderaImage)
 		if err := prov.EnsurePrepull(ctx, images, rangeprov.DefaultPrepullBusybox, rangeprov.DefaultPrepullPause); err != nil {
 			log.Error("image pre-pull not applied; ranges will pull on start", "error", err)
 		}
@@ -194,7 +201,7 @@ func serve(args []string) error {
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc}),
+		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
