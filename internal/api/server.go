@@ -62,6 +62,8 @@ type Options struct {
 	Atomics *AtomicService
 	// Playbooks enables attack playbooks (Plan 17).
 	Playbooks *PlaybookService
+	// Telemetry enables the range event pipeline and its endpoints (Plan 18).
+	Telemetry *Telemetry
 }
 
 // New builds a Server with all routes registered.
@@ -87,6 +89,7 @@ func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Se
 	s.registerEmulation()
 	s.registerAtomics()
 	s.registerPlaybooks()
+	s.registerEvents()
 	s.mux.HandleFunc("GET /v1/teams", s.authenticated(s.handleListTeams))
 	s.mux.HandleFunc("POST /v1/teams", s.instructor(s.handleCreateTeam))
 	s.mux.HandleFunc("GET /v1/teams/{id}", s.authenticated(s.handleGetTeam))

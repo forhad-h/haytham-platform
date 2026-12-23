@@ -41,7 +41,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 15 | Caldera adversary emulation | 3 | done |
 | 16 | Atomic Red Team and technique selection | 3 | done |
 | 17 | Adversary playbooks and attack chains | 3 | done |
-| 18 | Range telemetry pipeline | 4 | planned |
+| 18 | Range telemetry pipeline | 4 | done |
 | 19 | Host and network IDS (Wazuh, Suricata, Sigma) | 4 | planned |
 | 20 | Real-time scoring engine | 4 | planned |
 | 21 | ML behavioural anomaly detection | 4 | planned |
@@ -360,6 +360,19 @@ Hubble/Suricata eve.json) → Kafka (Redpanda in dev) → event store; `is_attac
 engine. Reuse point: this is where al-Idrisi's Kafka ingestion and Ibn Majid's streaming are meant to plug in.
 Haytham ships its own minimal pipeline behind a `Sink` interface so it can switch to theirs without changing
 collectors.
+
+**Built.** The `events` table and indexes (`db/migrations/0004_events.sql`), a hypertable on TimescaleDB
+and a plain table on PostgreSQL (dev, CI). `internal/telemetry` defines the `Event`, a `Sink` write
+interface and a `Querier` read interface with two stores — a PostgreSQL event store and an in-memory ring
+buffer — plus `Tee` to fan out to al-Idrisi's Kafka ingestion or Ibn Majid's streaming without touching
+collectors. Collectors: the adversary engine (atomic and playbook runs) emits events tagged `is_attacker`
+by host role, and a `HostCollector` snapshots a container's processes and listening sockets over the exec
+API (no agent, no internet). `GET /v1/runs/{id}/events` (filter by type, host, attacker, since) and
+`POST /v1/runs/{id}/collect`, with a Range telemetry panel on the run page. `scripts/e2e-telemetry.sh`
+collects a snapshot and checks attacker tagging on `dvwa-busy`. Reference:
+[docs/telemetry.md](../docs/telemetry.md). Departures: osquery/Falco/Suricata agents are replaced by an
+exec-based host collector (targets carry only a shell); Kafka/Redpanda is the `Sink` swap point rather
+than a dev dependency; Hubble flow logs remain a documented future network source.
 
 ### Plan 19 — Host and network IDS
 
