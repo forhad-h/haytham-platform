@@ -9,6 +9,7 @@ import (
 	"github.com/forhad-h/haytham-platform/internal/playbook"
 	"github.com/forhad-h/haytham-platform/internal/scenario"
 	"github.com/forhad-h/haytham-platform/internal/store"
+	"github.com/forhad-h/haytham-platform/internal/telemetry"
 )
 
 // PlaybookRunner runs an attack playbook against a run (Plan 17).
@@ -78,5 +79,6 @@ func (s *Server) handleRunPlaybook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "the playbook could not finish: "+err.Error())
 		return
 	}
+	s.recordEvents(r.Context(), telemetry.PlaybookEvent(run.ID, pb.ID, true, res.Completed, len(res.Steps)))
 	writeJSON(w, http.StatusOK, res)
 }

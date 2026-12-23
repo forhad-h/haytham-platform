@@ -32,6 +32,7 @@ import (
 	"github.com/forhad-h/haytham-platform/internal/scenario"
 	"github.com/forhad-h/haytham-platform/internal/store"
 	"github.com/forhad-h/haytham-platform/internal/store/postgres"
+	"github.com/forhad-h/haytham-platform/internal/telemetry"
 	"github.com/forhad-h/haytham-platform/internal/terminal"
 	"github.com/forhad-h/haytham-platform/internal/version"
 )
@@ -165,6 +166,19 @@ func serve(args []string) error {
 		playbookEmu = c
 	}
 	playbookSvc := &api.PlaybookService{Catalogue: playbookCatalogue, PlaybookRunner: &playbook.Runner{Atomics: atomicRunner, Emulator: playbookEmu}}
+	// Range telemetry (Plan 18): events go to Postgres when a database is configured, otherwise to an
+	// in-memory ring buffer so the dashboard still works. A deployment can Tee in al-Idrisi's Kafka
+	// ingestion or Ibn Majid's streaming here without touching collectors.
+	var eventSink telemetry.Sink
+	var eventQuerier telemetry.Querier
+	if pg, ok := st.(*postgres.Store); ok {
+		ps := telemetry.NewPostgresSink(pg.Pool())
+		eventSink, eventQuerier = ps, ps
+	} else {
+		mem := telemetry.NewMemorySink(0)
+		eventSink, eventQuerier = mem, mem
+	}
+	telemetrySvc := &api.Telemetry{Sink: eventSink, Querier: eventQuerier, Collector: &telemetry.HostCollector{Exec: exec}}
 	// The dynamic client creates CiliumNetworkPolicies and KubeVirt VMs.
 	if prov.Dynamic, err = dynamic.NewForConfig(kubeCfg); err != nil {
 		return fmt.Errorf("kubernetes dynamic client: %w", err)
@@ -219,7 +233,7 @@ func serve(args []string) error {
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc}),
+		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc, Telemetry: telemetrySvc}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

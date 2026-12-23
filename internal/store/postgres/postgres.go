@@ -48,6 +48,10 @@ func Open(ctx context.Context, url string) (*Store, error) {
 // Close releases the pool.
 func (s *Store) Close() { s.pool.Close() }
 
+// Pool exposes the connection pool so other stores backed by the same database (for example the
+// telemetry event store) can share it.
+func (s *Store) Pool() *pgxpool.Pool { return s.pool }
+
 // Migrate applies every migration in db.Migrations that has not been applied yet.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	names, err := fs.Glob(db.Migrations, "migrations/*.sql")

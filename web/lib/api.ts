@@ -145,6 +145,20 @@ export interface PlaybookResult {
   completed: boolean;
 }
 
+export interface RangeEvent {
+  id: string;
+  run_id: string;
+  ts: string;
+  source_type: string;
+  source_id?: string;
+  event_type: string;
+  severity?: string;
+  mitre_technique?: string;
+  payload?: Record<string, unknown>;
+  is_attacker: boolean;
+  is_detected: boolean;
+}
+
 export const apiBase = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/, "");
 
 // Set by the AuthProvider once a user has signed in; requests carry the token as a bearer.
@@ -222,6 +236,21 @@ export const api = {
     request<PlaybookResult>(`/v1/runs/${encodeURIComponent(id)}/playbooks`, {
       method: "POST",
       body: JSON.stringify({ playbook }),
+    }),
+  events: (id: string, opts?: { type?: string; attacker?: boolean; limit?: number }) => {
+    const q = new URLSearchParams();
+    if (opts?.type) q.set("type", opts.type);
+    if (opts?.attacker !== undefined) q.set("attacker", String(opts.attacker));
+    if (opts?.limit) q.set("limit", String(opts.limit));
+    const qs = q.toString();
+    return request<{ events: RangeEvent[] }>(
+      `/v1/runs/${encodeURIComponent(id)}/events${qs ? `?${qs}` : ""}`,
+    ).then((b) => b.events);
+  },
+  collect: (id: string, hosts?: string[]) =>
+    request<{ collected: Record<string, number> }>(`/v1/runs/${encodeURIComponent(id)}/collect`, {
+      method: "POST",
+      body: JSON.stringify({ hosts: hosts ?? [] }),
     }),
 };
 
