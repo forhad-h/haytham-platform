@@ -37,7 +37,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 11 | Routed segments: VyOS / Open vSwitch | 2 | planned |
 | 12 | Background traffic generator | 2 | done |
 | 13 | Fast cold start and scale benchmark | 2 | 13a done (warm pools: 13b) |
-| 14 | Platform observability | x | planned |
+| 14 | Platform observability | x | done |
 | 15 | Caldera adversary emulation | 3 | done |
 | 16 | Atomic Red Team and technique selection | 3 | done |
 | 17 | Adversary playbooks and attack chains | 3 | done |
@@ -309,6 +309,13 @@ command that reports time-to-ready for N hosts.
 Tempo dashboards for provisioning latency, active runs and errors. This is the platform's own health, separate
 from range telemetry. Reuse point: if al-Idrisi's observability stack is running by then, point the OTLP
 exporter at it instead of deploying a second copy.
+
+**Built.** OpenTelemetry in the orchestrator (`internal/obs`): a Prometheus `/metrics` endpoint (active
+runs and `otelhttp` request latency/errors), and an OTLP/gRPC trace exporter enabled by `--otlp-endpoint`
+(`OTEL_EXPORTER_OTLP_ENDPOINT`). Point it at al-Idrisi's OpenTelemetry Collector rather than deploying a
+second stack. Reference: [docs/observability.md](../docs/observability.md). A provisioning-duration
+histogram instrument is provided but not yet threaded through the run lifecycle (follow-up); Grafana/Loki/
+Tempo dashboards are deployment config, out of this repo.
 
 ---
 
