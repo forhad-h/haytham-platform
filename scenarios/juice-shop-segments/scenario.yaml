@@ -1,14 +1,15 @@
-# Three segments (Plan 10): OWASP Juice Shop in the DMZ, VAmPI (a deliberately vulnerable REST API) in
-# the app segment, and PostgreSQL in the data segment. Traffic only flows DMZ -> app -> data on the
-# listed ports, and the attacker box sits in the DMZ, so reaching the API means pivoting through Juice
-# Shop (its SSRF flaw). The database password below is a throwaway that exists only inside the range.
+# Segments (Plan 10): OWASP Juice Shop in the DMZ, VAmPI (a deliberately vulnerable REST API) in the
+# app segment, and PostgreSQL in the data segment. The attacker box sits in its own "internet" segment
+# that may only reach Juice Shop's web port. Traffic flows internet -> dmz -> app -> data on the listed
+# ports only, so reaching the API means pivoting through Juice Shop (its SSRF flaw). (A link allows every
+# pod on its source segment, so an attacker placed inside the DMZ would reach the API directly.) The database password below is a throwaway that exists only inside the range.
 #   Juice Shop: https://github.com/juice-shop/juice-shop   VAmPI: https://github.com/erev0s/VAmPI
 apiVersion: haytham.dev/v1
 slug: juice-shop-segments
 name: Juice Shop pivot (DMZ, app, data)
 description: >-
-  A three-tier range split into DMZ, app and data segments. Start from the attacker box in the DMZ,
-  break into Juice Shop, then use it to reach the internal API that you cannot reach directly.
+  A three-tier range split into DMZ, app and data segments. Start from the attacker box outside the
+  DMZ, break into Juice Shop, then use it to reach the internal API that you cannot reach directly.
 difficulty: intermediate
 category: red-team
 durationMinutes: 180
@@ -31,6 +32,9 @@ objectives:
     description: Read the API's user list, passwords included, through the pivot.
     points: 150
 networks:
+  - name: internet
+    description: Where the attacker box sits
+    cidr: 10.10.0.0/24
   - name: dmz
     description: Internet-facing web tier
     cidr: 10.10.1.0/24
@@ -85,6 +89,10 @@ hosts:
       memoryRequest: 128Mi
       memoryLimit: 256Mi
 links:
+  - from: internet
+    to: dmz
+    ports: [3000]
+    description: Visitors reach the shop's web port only.
   - from: dmz
     to: app
     ports: [5000]
@@ -94,4 +102,4 @@ links:
     ports: [5432]
     description: Services use the database.
 attacker:
-  networks: [dmz]
+  networks: [internet]

@@ -264,7 +264,8 @@ labelled pod groups with policy between segments (DMZ → app → data).
 **Acceptance.** e2e confirms the allowed paths work and the forbidden ones are blocked.
 
 **Built.** `scenarios/juice-shop-segments` (Juice Shop in `dmz`, VAmPI in `app`, PostgreSQL in `data`,
-attacker box in `dmz`). Pods get a `segment.haytham.io/<net>` label per segment; `segment-<net>` and
+attacker box in an `internet` segment linked to the shop's web port only; a link admits every pod on its
+source segment, so an attacker inside the DMZ would skip the pivot). Pods get a `segment.haytham.io/<net>` label per segment; `segment-<net>` and
 `link-<from>-to-<to>-{egress,ingress}` policies replace `allow-same-namespace` for segmented scenarios, for
 both policy engines. `scripts/e2e-segments.sh` (CI, Cilium engine) probes every segment pair and the
 attacker box. Departure: VAmPI stands in for Damn Vulnerable RESTaurant, which publishes no container image;

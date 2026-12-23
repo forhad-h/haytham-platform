@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Plan 10 acceptance: a segmented range (juice-shop-segments: DMZ -> app -> data) lets traffic through on
+# Plan 10 acceptance: a segmented range (juice-shop-segments: internet -> DMZ -> app -> data) lets traffic through on
 # its declared links and blocks every other path between segments.
 #
 # Probe pods carry a segment's label, so they stand in for a host on that segment; the attacker box is
@@ -62,17 +62,20 @@ blocked() {
 }
 
 log "Launching the segmented scenario"
-api "$API/v1/scenarios" | jq -e '.scenarios[] | select(.slug == "juice-shop-segments") | .networks == ["dmz","app","data"]' >/dev/null ||
-  fail "juice-shop-segments is not listed with its three networks"
+api "$API/v1/scenarios" | jq -e '.scenarios[] | select(.slug == "juice-shop-segments") | .networks == ["internet","dmz","app","data"]' >/dev/null ||
+  fail "juice-shop-segments is not listed with its four networks"
 TEAM=$(api -X POST "$API/v1/teams" -H 'Content-Type: application/json' -d "{\"name\":\"e2e-seg-$(cut -c1-8 /proc/sys/kernel/random/uuid)\"}" | jq -r .id)
 RUN=$(api -X POST "$API/v1/runs" -H 'Content-Type: application/json' -d "{\"scenario\":\"juice-shop-segments\",\"team_id\":\"$TEAM\"}" | jq -r .id)
 wait_status "$RUN" running "$READY_TIMEOUT"
 NS=$(api "$API/v1/runs/$RUN" | jq -r .cluster_namespace)
 echo "   run $RUN in $NS"
-kubectl -n "$NS" get pods -L segment.haytham.io/dmz,segment.haytham.io/app,segment.haytham.io/data
+kubectl -n "$NS" get pods -L segment.haytham.io/internet,segment.haytham.io/dmz,segment.haytham.io/app,segment.haytham.io/data
 kubectl -n "$NS" get ciliumnetworkpolicies,networkpolicies 2>/dev/null || true
 
 log "Inside a segment everything connects; links allow only their ports, one way"
+allowed internet shop 3000
+blocked internet api 5000
+blocked internet db 5432
 allowed dmz shop 3000
 allowed dmz api 5000
 blocked dmz db 5432
@@ -88,7 +91,7 @@ blocked none shop 3000
 blocked none api 5000
 
 # The typed command is echoed back, so the wanted text ("API:1") only appears in nc's result.
-log "The attacker box sits in the DMZ"
+log "The attacker box sits outside the DMZ and reaches only the shop"
 go run ./test/e2e/termcheck -api "$API" -run "$RUN" \
   -cmd 'nc -z -w 5 shop 3000; echo "SHOP:$?"' -want SHOP:0
 go run ./test/e2e/termcheck -api "$API" -run "$RUN" \

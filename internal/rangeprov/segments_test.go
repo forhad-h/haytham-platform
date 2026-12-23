@@ -35,7 +35,7 @@ func TestSegmentNetworkPolicies(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for host, want := range map[string]string{"shop": "dmz", "api": "app", "db": "data", AttackerHost: "dmz"} {
+	for host, want := range map[string]string{"shop": "dmz", "api": "app", "db": "data", AttackerHost: "internet"} {
 		d, err := cs.AppsV1().Deployments(ns).Get(ctx, host, metav1.GetOptions{})
 		if err != nil {
 			t.Fatal(err)
@@ -44,7 +44,7 @@ func TestSegmentNetworkPolicies(t *testing.T) {
 		if labels[SegmentLabel(want)] != "true" {
 			t.Errorf("%s pod labels %v lack segment %s", host, labels, want)
 		}
-		for _, other := range []string{"dmz", "app", "data"} {
+		for _, other := range []string{"internet", "dmz", "app", "data"} {
 			if other != want && labels[SegmentLabel(other)] != "" {
 				t.Errorf("%s is also on %s", host, other)
 			}
@@ -67,15 +67,16 @@ func TestSegmentNetworkPolicies(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		PolicyDefaultDeny, PolicyDNS, "segment-dmz", "segment-app", "segment-data",
+		PolicyDefaultDeny, PolicyDNS, "segment-internet", "segment-dmz", "segment-app", "segment-data",
+		"link-internet-to-dmz-egress", "link-internet-to-dmz-ingress",
 		"link-dmz-to-app-egress", "link-dmz-to-app-ingress", "link-app-to-data-egress", "link-app-to-data-ingress",
 	} {
 		if !names[want] {
 			t.Errorf("missing policy %s; have %v", want, names)
 		}
 	}
-	if names["link-dmz-to-data-egress"] {
-		t.Error("dmz must not reach data")
+	if names["link-dmz-to-data-egress"] || names["link-internet-to-app-egress"] {
+		t.Error("only adjacent segments are linked")
 	}
 
 	in, _ := cs.NetworkingV1().NetworkPolicies(ns).Get(ctx, "link-dmz-to-app-ingress", metav1.GetOptions{})
