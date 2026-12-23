@@ -132,6 +132,23 @@ except urllib.error.HTTPError as e:
     sys.exit(2)
 `
 
+// decodeJSON unmarshals a Caldera API response. It trims anything the exec stream may have put before
+// the JSON (a stray warning line), and on failure includes a snippet of the body so the cause is visible.
+func decodeJSON(b []byte, v any, what string) error {
+	trimmed := bytes.TrimLeft(b, " \t\r\n")
+	if i := bytes.IndexAny(trimmed, "[{"); i > 0 {
+		trimmed = trimmed[i:]
+	}
+	if err := json.Unmarshal(trimmed, v); err != nil {
+		snippet := b
+		if len(snippet) > 200 {
+			snippet = snippet[:200]
+		}
+		return fmt.Errorf("caldera %s: %w (body: %q)", what, err, snippet)
+	}
+	return nil
+}
+
 // Caldera drives Caldera servers in ranges.
 type Caldera struct {
 	Exec Execer
@@ -217,8 +234,8 @@ func (c *Caldera) Agents(ctx context.Context, ns string) ([]Agent, error) {
 		LastSeen string `json:"last_seen"`
 		Trusted  bool   `json:"trusted"`
 	}
-	if err := json.Unmarshal(b, &raw); err != nil {
-		return nil, fmt.Errorf("caldera agents: %w", err)
+	if err := decodeJSON(b, &raw, "agents"); err != nil {
+		return nil, err
 	}
 	out := make([]Agent, 0, len(raw))
 	for _, a := range raw {
@@ -246,8 +263,8 @@ func (c *Caldera) Adversaries(ctx context.Context, ns string) ([]Adversary, erro
 		Name        string `json:"name"`
 		Description string `json:"description"`
 	}
-	if err := json.Unmarshal(b, &raw); err != nil {
-		return nil, fmt.Errorf("caldera adversaries: %w", err)
+	if err := decodeJSON(b, &raw, "adversaries"); err != nil {
+		return nil, err
 	}
 	out := make([]Adversary, 0, len(raw))
 	for _, a := range raw {
@@ -305,8 +322,8 @@ func (c *Caldera) Operations(ctx context.Context, ns string) ([]Operation, error
 		return nil, err
 	}
 	var raw []rawOperation
-	if err := json.Unmarshal(b, &raw); err != nil {
-		return nil, fmt.Errorf("caldera operations: %w", err)
+	if err := decodeJSON(b, &raw, "operations"); err != nil {
+		return nil, err
 	}
 	out := make([]Operation, 0, len(raw))
 	for _, r := range raw {
@@ -356,8 +373,8 @@ func (c *Caldera) StartOperation(ctx context.Context, ns, adversary, name string
 		return Operation{}, err
 	}
 	var raw rawOperation
-	if err := json.Unmarshal(b, &raw); err != nil {
-		return Operation{}, fmt.Errorf("caldera operation: %w", err)
+	if err := decodeJSON(b, &raw, "operation"); err != nil {
+		return Operation{}, err
 	}
 	return raw.operation(), nil
 }
@@ -371,8 +388,8 @@ func (c *Caldera) idByName(ctx context.Context, ns, path, name string) (string, 
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	}
-	if err := json.Unmarshal(b, &items); err != nil {
-		return "", fmt.Errorf("caldera %s: %w", path, err)
+	if err := decodeJSON(b, &items, path); err != nil {
+		return "", err
 	}
 	for _, it := range items {
 		if it.Name == name {
