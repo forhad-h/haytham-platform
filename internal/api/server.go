@@ -60,6 +60,8 @@ type Options struct {
 	Emulator Emulator
 	// Atomics enables Atomic Red Team-style technique tests (Plan 16).
 	Atomics *AtomicService
+	// Playbooks enables attack playbooks (Plan 17).
+	Playbooks *PlaybookService
 }
 
 // New builds a Server with all routes registered.
@@ -84,6 +86,7 @@ func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Se
 	s.mux.HandleFunc("GET /v1/runs/{id}/sessions/{session}", s.instructor(s.handleGetSession))
 	s.registerEmulation()
 	s.registerAtomics()
+	s.registerPlaybooks()
 	s.mux.HandleFunc("GET /v1/teams", s.authenticated(s.handleListTeams))
 	s.mux.HandleFunc("POST /v1/teams", s.instructor(s.handleCreateTeam))
 	s.mux.HandleFunc("GET /v1/teams/{id}", s.authenticated(s.handleGetTeam))

@@ -112,6 +112,39 @@ export interface AtomicResult {
   cleaned_up?: boolean;
 }
 
+export interface PlaybookStep {
+  name: string;
+  tactic: string;
+  type: string;
+  host?: string;
+  atomic?: string;
+  adversary?: string;
+}
+
+export interface Playbook {
+  id: string;
+  name: string;
+  description: string;
+  steps: PlaybookStep[];
+}
+
+export interface PlaybookStepResult {
+  name: string;
+  tactic: string;
+  type: string;
+  host?: string;
+  technique?: string;
+  succeeded: boolean;
+  skipped?: boolean;
+  summary: string;
+}
+
+export interface PlaybookResult {
+  playbook: string;
+  steps: PlaybookStepResult[];
+  completed: boolean;
+}
+
 export const apiBase = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/, "");
 
 // Set by the AuthProvider once a user has signed in; requests carry the token as a bearer.
@@ -183,6 +216,12 @@ export const api = {
     request<AtomicResult>(`/v1/runs/${encodeURIComponent(id)}/atomics`, {
       method: "POST",
       body: JSON.stringify({ host, atomic }),
+    }),
+  playbooks: () => request<{ playbooks: Playbook[] }>("/v1/playbooks").then((b) => b.playbooks),
+  runPlaybook: (id: string, playbook: string) =>
+    request<PlaybookResult>(`/v1/runs/${encodeURIComponent(id)}/playbooks`, {
+      method: "POST",
+      body: JSON.stringify({ playbook }),
     }),
 };
 

@@ -12,3 +12,8 @@ var ScenarioV1 []byte
 //
 //go:embed atomics.v1.json
 var AtomicsV1 []byte
+
+// PlaybooksV1 is the embedded attack-playbook catalogue (Plan 17).
+//
+//go:embed playbooks.v1.json
+var PlaybooksV1 []byte
