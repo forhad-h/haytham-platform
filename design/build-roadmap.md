@@ -39,7 +39,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 13 | Fast cold start and scale benchmark | 2 | 13a done (warm pools: 13b) |
 | 14 | Platform observability | x | planned |
 | 15 | Caldera adversary emulation | 3 | done |
-| 16 | Atomic Red Team and technique selection | 3 | planned |
+| 16 | Atomic Red Team and technique selection | 3 | done |
 | 17 | Adversary playbooks and attack chains | 3 | planned |
 | 18 | Range telemetry pipeline | 4 | planned |
 | 19 | Host and network IDS (Wazuh, Suricata, Sigma) | 4 | planned |
@@ -328,6 +328,14 @@ and policies that admit only agent hosts; Sandcat install and the Caldera API ov
 
 **Deliverables.** Atomic Red Team runner inside targets; technique catalogue from ATT&CK; API and UI to pick
 techniques for a scenario; `mitre_techniques` populated.
+
+**Built.** An embedded ATT&CK-aligned catalogue (`spec/atomics.v1.json`, `internal/atomics`), a runner
+that execs a test inside a range host, `/v1/atomics` and `/v1/runs/{id}/atomics` (list, suggested by the
+scenario's techniques, and run), and an Atomic tests panel on the run page. `scripts/e2e-atomics.sh` runs
+discovery, file-deletion and the blocked-egress test on `dvwa-busy`. Reference:
+[docs/atomic-tests.md](../docs/atomic-tests.md). Departure: the catalogue is a curated Linux subset
+embedded in the orchestrator (run over exec), not the full Invoke-Atomic runner, because ranges have no
+internet and targets have only a shell.
 
 ### Plan 17 — Adversary playbooks and attack chains
 

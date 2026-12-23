@@ -7,3 +7,8 @@ import _ "embed"
 //
 //go:embed scenario.v1.schema.json
 var ScenarioV1 []byte
+
+// AtomicsV1 is the embedded Atomic Red Team-style technique catalogue (Plan 16).
+//
+//go:embed atomics.v1.json
+var AtomicsV1 []byte
