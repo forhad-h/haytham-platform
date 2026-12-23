@@ -98,7 +98,7 @@ func BuildLimitRange(t Target, sc scenario.Scenario) *corev1.LimitRange {
 }
 
 // BuildNetworkPolicies isolates the range: deny everything, then allow traffic between the range's own
-// pods and DNS lookups to the cluster DNS service.
+// pods (per segment when the scenario declares networks) and DNS lookups to the cluster DNS service.
 func BuildNetworkPolicies(t Target, sc scenario.Scenario) []*networkingv1.NetworkPolicy {
 	ns := NamespaceFor(t.RunID)
 	meta := func(name string) metav1.ObjectMeta {
@@ -109,41 +109,46 @@ func BuildNetworkPolicies(t Target, sc scenario.Scenario) []*networkingv1.Networ
 	udp, tcp := corev1.ProtocolUDP, corev1.ProtocolTCP
 	dnsPort := intstr.FromInt32(53)
 
-	return []*networkingv1.NetworkPolicy{
-		{
-			ObjectMeta: meta(PolicyDefaultDeny),
-			Spec:       networkingv1.NetworkPolicySpec{PodSelector: metav1.LabelSelector{}, PolicyTypes: both},
-		},
-		{
-			ObjectMeta: meta(PolicySameNamespace),
-			Spec: networkingv1.NetworkPolicySpec{
-				PodSelector: metav1.LabelSelector{},
-				PolicyTypes: both,
-				Ingress:     []networkingv1.NetworkPolicyIngressRule{{From: samePods}},
-				Egress:      []networkingv1.NetworkPolicyEgressRule{{To: samePods}},
-			},
-		},
-		{
-			ObjectMeta: meta(PolicyDNS),
-			Spec: networkingv1.NetworkPolicySpec{
-				PodSelector: metav1.LabelSelector{},
-				PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeEgress},
-				Egress: []networkingv1.NetworkPolicyEgressRule{{
-					To: []networkingv1.NetworkPolicyPeer{{
-						NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": "kube-system"}},
-						PodSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{"k8s-app": "kube-dns"}},
-					}},
-					Ports: []networkingv1.NetworkPolicyPort{{Protocol: &udp, Port: &dnsPort}, {Protocol: &tcp, Port: &dnsPort}},
-				}},
-			},
+	sameNamespace := &networkingv1.NetworkPolicy{
+		ObjectMeta: meta(PolicySameNamespace),
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: metav1.LabelSelector{},
+			PolicyTypes: both,
+			Ingress:     []networkingv1.NetworkPolicyIngressRule{{From: samePods}},
+			Egress:      []networkingv1.NetworkPolicyEgressRule{{To: samePods}},
 		},
 	}
+	dns := &networkingv1.NetworkPolicy{
+		ObjectMeta: meta(PolicyDNS),
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: metav1.LabelSelector{},
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeEgress},
+			Egress: []networkingv1.NetworkPolicyEgressRule{{
+				To: []networkingv1.NetworkPolicyPeer{{
+					NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": "kube-system"}},
+					PodSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{"k8s-app": "kube-dns"}},
+				}},
+				Ports: []networkingv1.NetworkPolicyPort{{Protocol: &udp, Port: &dnsPort}, {Protocol: &tcp, Port: &dnsPort}},
+			}},
+		},
+	}
+	out := []*networkingv1.NetworkPolicy{{
+		ObjectMeta: meta(PolicyDefaultDeny),
+		Spec:       networkingv1.NetworkPolicySpec{PodSelector: metav1.LabelSelector{}, PolicyTypes: both},
+	}}
+	if segmented(sc) {
+		out = append(out, buildSegmentNetworkPolicies(t, sc)...)
+	} else {
+		out = append(out, sameNamespace)
+	}
+	return append(out, dns)
 }
 
 // BuildDeployment runs one scenario host as a single-replica Deployment.
 func BuildDeployment(t Target, sc scenario.Scenario, h scenario.Host) (*appsv1.Deployment, error) {
 	labels := baseLabels(t, sc)
 	labels[LabelHost] = h.Name
+	addSegmentLabels(labels, sc, sc.HostNetworks(h))
 	selector := map[string]string{LabelRun: t.RunID.String(), LabelHost: h.Name}
 
 	res, err := resources(h.Resources)
@@ -246,10 +251,11 @@ const AttackerHost = "attacker"
 
 // BuildAttacker returns the attacker box: a tools container (curl, nmap, netcat, ...) that idles until a
 // trainee opens a terminal into it (Plan 07). It is an ordinary range pod, so it reaches the range's
-// hosts and nothing else.
+// hosts and nothing else; in a segmented scenario it sits on the scenario's attacker networks.
 func BuildAttacker(t Target, sc scenario.Scenario, image string) *appsv1.Deployment {
 	labels := baseLabels(t, sc)
 	labels[LabelHost] = AttackerHost
+	addSegmentLabels(labels, sc, sc.AttackerNetworks())
 	selector := map[string]string{LabelRun: t.RunID.String(), LabelHost: AttackerHost}
 	replicas := int32(1)
 	noToken, noLinks := false, false

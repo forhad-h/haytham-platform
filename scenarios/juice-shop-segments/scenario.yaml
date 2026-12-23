@@ -1,0 +1,97 @@
+# Three segments (Plan 10): OWASP Juice Shop in the DMZ, VAmPI (a deliberately vulnerable REST API) in
+# the app segment, and PostgreSQL in the data segment. Traffic only flows DMZ -> app -> data on the
+# listed ports, and the attacker box sits in the DMZ, so reaching the API means pivoting through Juice
+# Shop (its SSRF flaw). The database password below is a throwaway that exists only inside the range.
+#   Juice Shop: https://github.com/juice-shop/juice-shop   VAmPI: https://github.com/erev0s/VAmPI
+apiVersion: haytham.dev/v1
+slug: juice-shop-segments
+name: Juice Shop pivot (DMZ, app, data)
+description: >-
+  A three-tier range split into DMZ, app and data segments. Start from the attacker box in the DMZ,
+  break into Juice Shop, then use it to reach the internal API that you cannot reach directly.
+difficulty: intermediate
+category: red-team
+durationMinutes: 180
+mitreTechniques:
+  - T1190      # Exploit Public-Facing Application
+  - T1090      # Proxy (pivot through a compromised host)
+  - T1046      # Network Service Discovery
+  - T1552      # Unsecured Credentials
+objectives:
+  - id: admin-login
+    description: Log in to Juice Shop as the administrator with an SQL injection.
+    points: 100
+  - id: map-segments
+    description: From the attacker box, show which hosts and ports you can and cannot reach.
+    points: 50
+  - id: ssrf-pivot
+    description: Make Juice Shop request the internal API (api, port 5000) for you.
+    points: 150
+  - id: api-users
+    description: Read the API's user list, passwords included, through the pivot.
+    points: 150
+networks:
+  - name: dmz
+    description: Internet-facing web tier
+    cidr: 10.10.1.0/24
+  - name: app
+    description: Internal services
+    cidr: 10.10.2.0/24
+  - name: data
+    description: Databases
+    cidr: 10.10.3.0/24
+hosts:
+  - name: shop
+    image: docker.io/bkimminich/juice-shop:v20.5.0
+    networks: [dmz]
+    ports:
+      - name: http
+        port: 3000
+        expose: true
+    readinessPath: /
+    resources:
+      cpuRequest: 100m
+      cpuLimit: "1"
+      memoryRequest: 256Mi
+      memoryLimit: 768Mi
+  - name: api
+    image: docker.io/erev0s/vampi:latest
+    networks: [app]
+    ports:
+      - name: http
+        port: 5000
+    env:
+      - name: vulnerable
+        value: "1"
+    resources:
+      cpuRequest: 50m
+      cpuLimit: 500m
+      memoryRequest: 64Mi
+      memoryLimit: 256Mi
+  - name: db
+    image: docker.io/library/postgres:16-alpine
+    networks: [data]
+    ports:
+      - name: postgres
+        port: 5432
+    env:
+      - name: POSTGRES_PASSWORD
+        value: range-only-secret
+      - name: POSTGRES_DB
+        value: orders
+    resources:
+      cpuRequest: 50m
+      cpuLimit: 500m
+      memoryRequest: 128Mi
+      memoryLimit: 256Mi
+links:
+  - from: dmz
+    to: app
+    ports: [5000]
+    description: The web tier calls the internal API.
+  - from: app
+    to: data
+    ports: [5432]
+    description: Services use the database.
+attacker:
+  networks: [dmz]

@@ -96,6 +96,8 @@ jobs:
         run: ./scripts/e2e-kind.sh
       - name: Isolation suite (every team pair, platform namespaces, Hubble)
         run: ./scripts/isolation-suite.sh
+      - name: Segments e2e (DMZ, app, data)
+        run: ./scripts/e2e-segments.sh
       - name: Durable lifecycle e2e (crash, pause/resume, expiry)
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable

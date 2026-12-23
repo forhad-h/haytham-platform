@@ -272,8 +272,13 @@ func (s Scenario) Validate() error {
 			}
 		}
 	}
+	linkPairs := map[[2]string]bool{}
 	for i, l := range s.Links {
 		checkNetworks(fmt.Sprintf("links[%d]", i), []string{l.From, l.To})
+		if linkPairs[[2]string{l.From, l.To}] {
+			add("links[%d]: a link from %s to %s is already declared (list all its ports in one link)", i, l.From, l.To)
+		}
+		linkPairs[[2]string{l.From, l.To}] = true
 		if l.From == l.To {
 			add("links[%d]: from and to are the same network %q (hosts on one network already reach each other)", i, l.From)
 		}

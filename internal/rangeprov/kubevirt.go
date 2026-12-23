@@ -33,6 +33,11 @@ func BuildVirtualMachine(t Target, sc scenario.Scenario, h scenario.Host) *unstr
 		labels[k] = v
 	}
 	labels[LabelHost] = h.Name
+	if segmented(sc) {
+		for _, n := range sc.HostNetworks(h) {
+			labels[SegmentLabel(n)] = "true"
+		}
+	}
 
 	memory := h.Resources.MemoryLimit
 	if memory == "" {

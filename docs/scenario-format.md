@@ -26,9 +26,11 @@ A scenario is a directory `scenarios/<slug>/` with a `scenario.yaml` and, option
 | `flags` | no | `{id, objective, host, sha256}`: secrets planted in the range, stored only as SHA-256 digests |
 | `egress` | no | Internet host names the range may reach (Cilium policy engine only) |
 
-Segment enforcement (one pod group per segment, policy between them) arrives with Plan 10; until then
-`networks`, `links` and `attacker` are validated and stored in `scenarios.network_topology` but every host
-in a range can still reach every other.
+Each segment becomes a pod label (`segment.haytham.io/<name>: "true"`) on every host that sits on it, and
+the range's policies (NetworkPolicy or CiliumNetworkPolicy) allow traffic inside each segment and along
+each link, and nothing else. A host listed on two segments is a jump box between them. Scenarios that
+declare no networks keep one flat segment. `scenarios/juice-shop-segments` is a worked example, checked by
+`scripts/e2e-segments.sh`.
 
 ```yaml
 apiVersion: haytham.dev/v1

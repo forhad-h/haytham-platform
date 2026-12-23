@@ -50,7 +50,8 @@ func toPorts(protocol string, ports ...int32) []any {
 // the gateway policies. Any policy that selects an endpoint makes Cilium deny every other flow in that
 // direction, so selecting all endpoints in both directions is the default deny.
 //
-//   - allow-same-namespace: ingress and egress between the range's own pods.
+//   - allow-same-namespace: ingress and egress between the range's own pods, or, when the scenario
+//     declares networks, segment-<net> and link-<from>-to-<to>-* policies (see segments.go).
 //   - allow-dns-egress: lookups to kube-dns, through Cilium's DNS proxy (needed for FQDN rules and visible
 //     in Hubble).
 //   - allow-gateway-<host>: the access gateway may reach a host's exposed ports.
@@ -58,12 +59,19 @@ func toPorts(protocol string, ports ...int32) []any {
 func BuildCiliumPolicies(t Target, sc scenario.Scenario, gw Gateway) []*unstructured.Unstructured {
 	all := map[string]any{}
 	sameNS := []any{map[string]any{}} // an empty selector matches the policy's own namespace
-	out := []*unstructured.Unstructured{
-		ciliumPolicy(t, sc, PolicySameNamespace, map[string]any{
+	var out []*unstructured.Unstructured
+	if segmented(sc) {
+		// Any policy that selects an endpoint turns on default deny for it, so pods on no segment
+		// still need a policy that selects them; the DNS policy below selects every endpoint.
+		out = append(out, buildSegmentCiliumPolicies(t, sc)...)
+	} else {
+		out = append(out, ciliumPolicy(t, sc, PolicySameNamespace, map[string]any{
 			"endpointSelector": all,
 			"ingress":          []any{map[string]any{"fromEndpoints": sameNS}},
 			"egress":           []any{map[string]any{"toEndpoints": sameNS}},
-		}),
+		}))
+	}
+	out = append(out,
 		ciliumPolicy(t, sc, PolicyDNS, map[string]any{
 			"endpointSelector": all,
 			"egress": []any{map[string]any{
@@ -77,7 +85,7 @@ func BuildCiliumPolicies(t Target, sc scenario.Scenario, gw Gateway) []*unstruct
 				}},
 			}},
 		}),
-	}
+	)
 
 	if gw.Enabled() {
 		from := map[string]any{"matchLabels": map[string]any{"k8s:io.kubernetes.pod.namespace": gw.Namespace}}
