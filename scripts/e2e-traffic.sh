@@ -42,9 +42,11 @@ sleep 90
 COUNT=$(kubectl -n "$NS" logs deploy/dvwa --since=60s | grep -c 'haytham-traffic/1' || true)
 echo "   $COUNT agent requests in the last 60s (configured $RATE/min, 2% loss)"
 ((COUNT >= RATE * 6 / 10 && COUNT <= RATE * 13 / 10)) || fail "rate $COUNT/min is not close to $RATE/min"
-kubectl -n "$NS" logs deploy/dvwa --since=60s | grep 'haytham-traffic/1' | awk '{print $6, $7}' | sort | uniq -c | sort -rn | head
+kubectl -n "$NS" logs deploy/dvwa --since=60s | grep 'haytham-traffic/1' | awk '{print $6, $7}' | sort | uniq -c | sort -rn | head -12 || true
+# Read the log once: grep -q in a pipeline would end it early and trip pipefail.
+AGENT_LOG=$(kubectl -n "$NS" logs deploy/dvwa --since=120s | grep 'haytham-traffic/1' || true)
 for want in 'GET /vulnerabilities/sqli/' 'POST /login.php'; do
-  kubectl -n "$NS" logs deploy/dvwa --since=120s | grep 'haytham-traffic/1' | grep -q "$want" || fail "no '$want' requests seen"
+  grep -qF "$want" <<<"$AGENT_LOG" || fail "no '$want' requests seen"
 done
 kubectl -n "$NS" logs deploy/traffic-office --tail=3
 
