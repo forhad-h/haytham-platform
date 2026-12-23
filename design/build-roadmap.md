@@ -40,7 +40,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 14 | Platform observability | x | planned |
 | 15 | Caldera adversary emulation | 3 | done |
 | 16 | Atomic Red Team and technique selection | 3 | done |
-| 17 | Adversary playbooks and attack chains | 3 | planned |
+| 17 | Adversary playbooks and attack chains | 3 | done |
 | 18 | Range telemetry pipeline | 4 | planned |
 | 19 | Host and network IDS (Wazuh, Suricata, Sigma) | 4 | planned |
 | 20 | Real-time scoring engine | 4 | planned |
@@ -341,6 +341,13 @@ internet and targets have only a shell.
 
 **Deliverables.** Playbook format for recon → exploit → lateral movement → exfil chains; Sliver or Metasploit
 as an optional advanced framework.
+
+**Built.** An embedded playbook catalogue (`spec/playbooks.v1.json`, `internal/playbook`) chaining atomic
+(Plan 16) and Caldera (Plan 15) steps across tactics, a runner that stops at the first failing step unless
+it is `continueOnFailure`, `GET /v1/playbooks` and `POST /v1/runs/{id}/playbooks`, and an Attack playbooks
+panel on the run page. `scripts/e2e-playbooks.sh` runs the reconnaissance sweep on `dvwa-busy`. Reference:
+[docs/playbooks.md](../docs/playbooks.md). Departure: Sliver/Metasploit are left as a future `framework`
+step type (large images, need egress); the format already allows new step types.
 
 ---
 

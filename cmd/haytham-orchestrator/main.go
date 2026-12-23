@@ -26,6 +26,7 @@ import (
 	"github.com/forhad-h/haytham-platform/internal/emulation"
 	"github.com/forhad-h/haytham-platform/internal/identity"
 	"github.com/forhad-h/haytham-platform/internal/orchestrator"
+	"github.com/forhad-h/haytham-platform/internal/playbook"
 	"github.com/forhad-h/haytham-platform/internal/rangeprov"
 	"github.com/forhad-h/haytham-platform/internal/runflow"
 	"github.com/forhad-h/haytham-platform/internal/scenario"
@@ -153,7 +154,17 @@ func serve(args []string) error {
 	if err != nil {
 		return fmt.Errorf("load atomics catalogue: %w", err)
 	}
-	atomicSvc := &api.AtomicService{Catalogue: atomicCatalogue, AtomicRunner: &atomics.Runner{Exec: exec, Catalogue: atomicCatalogue}}
+	atomicRunner := &atomics.Runner{Exec: exec, Catalogue: atomicCatalogue}
+	atomicSvc := &api.AtomicService{Catalogue: atomicCatalogue, AtomicRunner: atomicRunner}
+	playbookCatalogue, err := playbook.Load(atomicCatalogue)
+	if err != nil {
+		return fmt.Errorf("load playbook catalogue: %w", err)
+	}
+	var playbookEmu playbook.Emulator
+	if c, ok := emu.(*emulation.Caldera); ok {
+		playbookEmu = c
+	}
+	playbookSvc := &api.PlaybookService{Catalogue: playbookCatalogue, PlaybookRunner: &playbook.Runner{Atomics: atomicRunner, Emulator: playbookEmu}}
 	// The dynamic client creates CiliumNetworkPolicies and KubeVirt VMs.
 	if prov.Dynamic, err = dynamic.NewForConfig(kubeCfg); err != nil {
 		return fmt.Errorf("kubernetes dynamic client: %w", err)
@@ -208,7 +219,7 @@ func serve(args []string) error {
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc}),
+		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

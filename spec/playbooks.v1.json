@@ -1,0 +1,37 @@
+{
+  "version": "haytham.dev/playbooks/v1",
+  "description": "Attack playbooks: ordered chains of steps across ATT&CK tactics (recon, execution, discovery, defence evasion, credential access, command and control). A step runs an atomic technique test (Plan 16) on a host, or a Caldera adversary operation (Plan 15). Playbooks turn the single tests into a story an exercise can follow and a detection pipeline can score.",
+  "playbooks": [
+    {
+      "id": "linux-recon-sweep",
+      "name": "Linux reconnaissance sweep",
+      "description": "A foothold's first moves: learn the host, its files, its processes and its network, then probe the perimeter.",
+      "steps": [
+        { "name": "Who am I", "tactic": "discovery", "type": "atomic", "host": "attacker", "atomic": "t1033-whoami" },
+        { "name": "Profile the target host", "tactic": "discovery", "type": "atomic", "host": "dvwa", "atomic": "t1082-system-info" },
+        { "name": "Enumerate files", "tactic": "discovery", "type": "atomic", "host": "dvwa", "atomic": "t1083-enumerate-home" },
+        { "name": "List processes", "tactic": "discovery", "type": "atomic", "host": "dvwa", "atomic": "t1057-process-list", "continueOnFailure": true },
+        { "name": "Read network config", "tactic": "discovery", "type": "atomic", "host": "dvwa", "atomic": "t1016-network-config", "continueOnFailure": true },
+        { "name": "Hunt for credentials", "tactic": "credential-access", "type": "atomic", "host": "dvwa", "atomic": "t1552001-grep-secrets", "continueOnFailure": true },
+        { "name": "Test the perimeter", "tactic": "command-and-control", "type": "atomic", "host": "attacker", "atomic": "t1105-egress-check", "continueOnFailure": true }
+      ]
+    },
+    {
+      "id": "execution-and-cleanup",
+      "name": "Execute and cover tracks",
+      "description": "Run a command that drops a marker, then remove an indicator, exercising execution and defence-evasion detections.",
+      "steps": [
+        { "name": "Drop a marker", "tactic": "execution", "type": "atomic", "host": "dvwa", "atomic": "t1059004-shell-marker" },
+        { "name": "Delete an indicator", "tactic": "defense-evasion", "type": "atomic", "host": "dvwa", "atomic": "t1070004-file-deletion" }
+      ]
+    },
+    {
+      "id": "caldera-discovery",
+      "name": "Caldera discovery operation",
+      "description": "Run the Caldera Discovery adversary against the range's agents (needs a scenario with emulation and the Caldera server).",
+      "steps": [
+        { "name": "Discovery adversary", "tactic": "discovery", "type": "caldera", "adversary": "Discovery" }
+      ]
+    }
+  ]
+}
