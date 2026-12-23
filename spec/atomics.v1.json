@@ -2,15 +2,51 @@
   "version": "haytham.dev/atomics/v1",
   "description": "A curated, ATT&CK-aligned catalogue of small Linux tests (inspired by Atomic Red Team) that a range host can run to produce observable adversary behaviour for detection exercises. Each test uses only a POSIX shell and common tools, changes little, and cleans up after itself.",
   "techniques": [
-    { "id": "T1033", "name": "System Owner/User Discovery", "tactic": "discovery" },
-    { "id": "T1082", "name": "System Information Discovery", "tactic": "discovery" },
-    { "id": "T1083", "name": "File and Directory Discovery", "tactic": "discovery" },
-    { "id": "T1057", "name": "Process Discovery", "tactic": "discovery" },
-    { "id": "T1016", "name": "System Network Configuration Discovery", "tactic": "discovery" },
-    { "id": "T1059.004", "name": "Command and Scripting Interpreter: Unix Shell", "tactic": "execution" },
-    { "id": "T1070.004", "name": "Indicator Removal: File Deletion", "tactic": "defense-evasion" },
-    { "id": "T1552.001", "name": "Unsecured Credentials: Credentials In Files", "tactic": "credential-access" },
-    { "id": "T1105", "name": "Ingress Tool Transfer", "tactic": "command-and-control" }
+    {
+      "id": "T1033",
+      "name": "System Owner/User Discovery",
+      "tactic": "discovery"
+    },
+    {
+      "id": "T1082",
+      "name": "System Information Discovery",
+      "tactic": "discovery"
+    },
+    {
+      "id": "T1083",
+      "name": "File and Directory Discovery",
+      "tactic": "discovery"
+    },
+    {
+      "id": "T1057",
+      "name": "Process Discovery",
+      "tactic": "discovery"
+    },
+    {
+      "id": "T1016",
+      "name": "System Network Configuration Discovery",
+      "tactic": "discovery"
+    },
+    {
+      "id": "T1059.004",
+      "name": "Command and Scripting Interpreter: Unix Shell",
+      "tactic": "execution"
+    },
+    {
+      "id": "T1070.004",
+      "name": "Indicator Removal: File Deletion",
+      "tactic": "defense-evasion"
+    },
+    {
+      "id": "T1552.001",
+      "name": "Unsecured Credentials: Credentials In Files",
+      "tactic": "credential-access"
+    },
+    {
+      "id": "T1105",
+      "name": "Ingress Tool Transfer",
+      "tactic": "command-and-control"
+    }
   ],
   "atomics": [
     {
@@ -76,8 +112,8 @@
       "id": "t1105-egress-check",
       "technique": "T1105",
       "name": "Attempt an outbound download",
-      "description": "Try to fetch a file from the internet. In an isolated range this should fail, which confirms egress is blocked; detections can still see the attempt.",
-      "command": "(curl -sS --max-time 8 -o /dev/null -w 'HTTP %{http_code}\\n' https://example.com 2>&1 || wget -q -T 8 -O /dev/null https://example.com 2>&1 || echo 'no curl or wget'); echo 'egress attempt made'",
+      "description": "Try to fetch a file from the internet. In an isolated range the command fails (a blocked connection or no download tool), which confirms egress is blocked; detections can still see the attempt.",
+      "command": "if command -v curl >/dev/null 2>&1; then curl -sS --max-time 8 -o /dev/null -w 'HTTP %{http_code}\\n' https://example.com; elif command -v wget >/dev/null 2>&1; then wget -q -T 8 -O /dev/null https://example.com; else echo 'no curl or wget' >&2; exit 127; fi",
       "expectFailure": true
     }
   ]
