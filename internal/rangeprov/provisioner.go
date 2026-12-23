@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -60,23 +61,15 @@ func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scena
 		return ns, fmt.Errorf("create limit range: %w", err)
 	}
 
+	// Hosts are independent, so create them in parallel: with dozens of hosts the API round trips, not
+	// the cluster, were most of the provisioning time (Plan 13).
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(provisionParallelism)
 	for _, h := range sc.Hosts {
-		if _, err := cs.CoreV1().Services(ns).Create(ctx, BuildService(t, sc, h), metav1.CreateOptions{}); ignoreExists(err) != nil {
-			return ns, fmt.Errorf("create service %s: %w", h.Name, err)
-		}
-		if h.IsVM() {
-			if err := p.createVM(ctx, t, sc, h); err != nil {
-				return ns, err
-			}
-			continue
-		}
-		dep, err := BuildDeployment(t, sc, h)
-		if err != nil {
-			return ns, err
-		}
-		if _, err := cs.AppsV1().Deployments(ns).Create(ctx, dep, metav1.CreateOptions{}); ignoreExists(err) != nil {
-			return ns, fmt.Errorf("create deployment %s: %w", h.Name, err)
-		}
+		g.Go(func() error { return p.createHost(gctx, t, sc, h) })
+	}
+	if err := g.Wait(); err != nil {
+		return ns, err
 	}
 	if p.AttackerImage != "" {
 		if _, err := cs.AppsV1().Deployments(ns).Create(ctx, BuildAttacker(t, sc, p.AttackerImage), metav1.CreateOptions{}); ignoreExists(err) != nil {
@@ -103,6 +96,28 @@ func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scena
 	}
 	p.Log.Info("range provisioned", "namespace", ns, "scenario", sc.Slug, "hosts", len(sc.Hosts))
 	return ns, nil
+}
+
+// provisionParallelism bounds concurrent host creation in one range.
+const provisionParallelism = 8
+
+func (p *Provisioner) createHost(ctx context.Context, t Target, sc scenario.Scenario, h scenario.Host) error {
+	ns := NamespaceFor(t.RunID)
+	cs := p.Client
+	if _, err := cs.CoreV1().Services(ns).Create(ctx, BuildService(t, sc, h), metav1.CreateOptions{}); ignoreExists(err) != nil {
+		return fmt.Errorf("create service %s: %w", h.Name, err)
+	}
+	if h.IsVM() {
+		return p.createVM(ctx, t, sc, h)
+	}
+	dep, err := BuildDeployment(t, sc, h)
+	if err != nil {
+		return err
+	}
+	if _, err := cs.AppsV1().Deployments(ns).Create(ctx, dep, metav1.CreateOptions{}); ignoreExists(err) != nil {
+		return fmt.Errorf("create deployment %s: %w", h.Name, err)
+	}
+	return nil
 }
 
 // WaitReady blocks until every host in the range has a ready replica or ctx ends.

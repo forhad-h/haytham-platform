@@ -143,6 +143,41 @@ jobs:
           name: playwright-report
           path: web/playwright-report
 
+  # Plan 13 acceptance: 50 hosts ready in under 10 minutes on a 3-node kind cluster, first cold (every
+  # image pulled), then with images pre-pulled. Runs on main, by hand, or on PRs labelled "scale-bench".
+  scale-bench:
+    name: Scale benchmark (50 hosts)
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'scale-bench')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Create 3-node kind cluster
+        uses: helm/kind-action@v1
+        with:
+          version: v0.29.0
+          cluster_name: haytham-bench
+          config: deploy/kind/cluster-bench.yaml
+          wait: 0s
+      - name: Install Cilium
+        run: make cilium-install
+      - name: Benchmark
+        run: make bench
+      - name: Results
+        if: always()
+        run: |
+          for f in bench-cold.json bench-warm.json; do
+            [ -f "$f" ] && jq '{scenario, ranges, hosts, ready_ranges, all_ready_seconds, p50_ready_seconds}' "$f"
+          done
+          [ -f bench-cold.json ] && jq -r '"| cold | \(.hosts) hosts | \(.all_ready_seconds | floor)s |"' bench-cold.json >> "$GITHUB_STEP_SUMMARY" || true
+          [ -f bench-warm.json ] && jq -r '"| pre-pulled | \(.hosts) hosts | \(.all_ready_seconds | floor)s |"' bench-warm.json >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Cluster state on failure
+        if: failure()
+        run: kubectl get pods -A -o wide | grep -E 'range-|NAMESPACE' | head -80 || true
+
   # KubeVirt VMs boot slowly under software emulation, so this job runs only on demand: add the
   # "kubevirt-e2e" label to a PR or start the workflow by hand (Plan 08).
   e2e-kubevirt:

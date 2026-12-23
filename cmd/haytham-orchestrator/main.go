@@ -42,7 +42,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: haytham-orchestrator <serve|version> [flags]")
+		return errors.New("usage: haytham-orchestrator <serve|bench|version> [flags]")
 	}
 	switch args[0] {
 	case "version":
@@ -50,6 +50,8 @@ func run(args []string) error {
 		return nil
 	case "serve":
 		return serve(args[1:])
+	case "bench":
+		return benchCmd(args[1:])
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
@@ -72,6 +74,7 @@ func serve(args []string) error {
 	policyEngine := fs.String("policy-engine", envOr("HAYTHAM_POLICY_ENGINE", string(rangeprov.PolicyKubernetes)), "range isolation objects: kubernetes (NetworkPolicy) or cilium (CiliumNetworkPolicy, adds FQDN egress)")
 	attackerImage := fs.String("attacker-image", envOr("HAYTHAM_ATTACKER_IMAGE", "docker.io/nicolaka/netshoot:v0.13"), "image of the per-range attacker box behind the browser terminal; empty turns the terminal off")
 	trafficImage := fs.String("traffic-image", envOr("HAYTHAM_TRAFFIC_IMAGE", ""), "image of the background traffic agent (haytham-traffic); empty skips scenarios' traffic profiles")
+	prepull := fs.Bool("prepull", envOr("HAYTHAM_PREPULL", "") == "true", "keep every catalog image on every node with a pre-pull DaemonSet in namespace "+rangeprov.PrepullNamespace)
 	auditDir := fs.String("audit-dir", envOr("HAYTHAM_AUDIT_DIR", "data/terminal-audit"), "directory for terminal session audit logs")
 	gw := rangeprov.DefaultGateway()
 	fs.StringVar(&gw.Domain, "access-domain", envOr("HAYTHAM_ACCESS_DOMAIN", gw.Domain), "domain for per-run gateway routes (<run>.<domain>); empty disables routes")
@@ -144,6 +147,12 @@ func serve(args []string) error {
 	vnc, err := console.NewKubeVirt(kubeCfg)
 	if err != nil {
 		return fmt.Errorf("vnc dialer: %w", err)
+	}
+	if *prepull {
+		images := rangeprov.CatalogImages(catalog.List(), *attackerImage, *trafficImage)
+		if err := prov.EnsurePrepull(ctx, images, rangeprov.DefaultPrepullBusybox, rangeprov.DefaultPrepullPause); err != nil {
+			log.Error("image pre-pull not applied; ranges will pull on start", "error", err)
+		}
 	}
 	switch rangeprov.PolicyEngine(*policyEngine) {
 	case rangeprov.PolicyKubernetes:
@@ -234,7 +243,14 @@ func kubeConfig(path string) (*rest.Config, error) {
 	if path != "" {
 		rules.ExplicitPath = path
 	}
-	return clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{}).ClientConfig()
+	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{}).ClientConfig()
+	if err != nil {
+		return nil, err
+	}
+	// client-go's default of 5 requests per second (burst 10) serialised range creation; ranges create
+	// a few dozen objects each and many may start at once (Plan 13).
+	cfg.QPS, cfg.Burst = 50, 100
+	return cfg, nil
 }
 
 func envOr(key, fallback string) string {
