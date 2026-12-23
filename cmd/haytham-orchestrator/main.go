@@ -71,6 +71,7 @@ func serve(args []string) error {
 	temporalNS := fs.String("temporal-namespace", envOr("HAYTHAM_TEMPORAL_NAMESPACE", "default"), "Temporal namespace")
 	policyEngine := fs.String("policy-engine", envOr("HAYTHAM_POLICY_ENGINE", string(rangeprov.PolicyKubernetes)), "range isolation objects: kubernetes (NetworkPolicy) or cilium (CiliumNetworkPolicy, adds FQDN egress)")
 	attackerImage := fs.String("attacker-image", envOr("HAYTHAM_ATTACKER_IMAGE", "docker.io/nicolaka/netshoot:v0.13"), "image of the per-range attacker box behind the browser terminal; empty turns the terminal off")
+	trafficImage := fs.String("traffic-image", envOr("HAYTHAM_TRAFFIC_IMAGE", ""), "image of the background traffic agent (haytham-traffic); empty skips scenarios' traffic profiles")
 	auditDir := fs.String("audit-dir", envOr("HAYTHAM_AUDIT_DIR", "data/terminal-audit"), "directory for terminal session audit logs")
 	gw := rangeprov.DefaultGateway()
 	fs.StringVar(&gw.Domain, "access-domain", envOr("HAYTHAM_ACCESS_DOMAIN", gw.Domain), "domain for per-run gateway routes (<run>.<domain>); empty disables routes")
@@ -131,6 +132,7 @@ func serve(args []string) error {
 	prov := rangeprov.New(kube, log)
 	prov.Gateway = gw
 	prov.AttackerImage = *attackerImage
+	prov.TrafficImage = *trafficImage
 	var term *api.Terminal
 	if *attackerImage != "" {
 		term = &api.Terminal{Exec: &terminal.Kube{Client: kube, Config: kubeCfg}, Audit: &terminal.Audit{Dir: *auditDir}}

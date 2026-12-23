@@ -81,6 +81,8 @@ jobs:
         run: make access-install
       - name: Build orchestrator
         run: make build
+      - name: Build the traffic agent image into kind
+        run: make traffic-image
       - name: Start Temporal dev server
         run: |
           curl -sSf https://temporal.download/cli.sh | sh
@@ -90,7 +92,7 @@ jobs:
       - name: Start orchestrator (Temporal lifecycle)
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable
-          ORCH_ARGS: --addr 127.0.0.1:8080 --temporal-address 127.0.0.1:7233 --policy-engine cilium
+          ORCH_ARGS: --addr 127.0.0.1:8080 --temporal-address 127.0.0.1:7233 --policy-engine cilium --traffic-image haytham-traffic:dev
         run: ./scripts/orchestrator.sh start
       - name: Run e2e
         run: ./scripts/e2e-kind.sh
@@ -98,6 +100,8 @@ jobs:
         run: ./scripts/isolation-suite.sh
       - name: Segments e2e (DMZ, app, data)
         run: ./scripts/e2e-segments.sh
+      - name: Background traffic e2e
+        run: ./scripts/e2e-traffic.sh
       - name: Durable lifecycle e2e (crash, pause/resume, expiry)
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable

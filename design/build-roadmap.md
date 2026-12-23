@@ -35,7 +35,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 09 | Scenario format v1 and OCI packaging | 2 | done |
 | 10 | Multi-host topologies (Juice Shop + API + DB) | 2 | done |
 | 11 | Routed segments: VyOS / Open vSwitch | 2 | planned |
-| 12 | Background traffic generator | 2 | planned |
+| 12 | Background traffic generator | 2 | done |
 | 13 | Fast cold start and scale benchmark | 2 | planned |
 | 14 | Platform observability | x | planned |
 | 15 | Caldera adversary emulation | 3 | planned |
@@ -282,6 +282,14 @@ firewalling and pivoting. Depends on Plan 08.
 with per-scenario profiles; `tc` for latency/jitter/loss; optional `tcpreplay` of pcaps.
 
 **Acceptance.** Traffic is visible in the target's logs at the configured rate; generator pods respect quotas.
+
+**Built.** `traffic:` profiles in the scenario format, `internal/traffic` + `cmd/haytham-traffic` (image
+`Dockerfile.traffic`, orchestrator `--traffic-image`), one `traffic-<name>` Deployment per profile with limits,
+non-root, segment labels; `scenarios/dvwa-busy`; `scripts/e2e-traffic.sh` measures the rate in DVWA's
+access log and checks quota and pause. Departure: latency, jitter and loss are simulated by the agent on
+its own requests instead of `tc netem`, and `tcpreplay` is left out, because both need `NET_ADMIN`/`NET_RAW`,
+which the ranges' Pod Security "baseline" level forbids. Node-level shaping can come with Plan 11's OVS
+bridges.
 
 ### Plan 13 — Fast cold start and scale benchmark
 

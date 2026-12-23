@@ -58,6 +58,8 @@ type Scenario struct {
 	Attacker *Attacker `json:"attacker,omitempty"`
 	// Flags are secrets planted in the range, kept only as SHA-256 digests.
 	Flags []Flag `json:"flags,omitempty"`
+	// Traffic are background users that keep the range busy (Plan 12).
+	Traffic []Traffic `json:"traffic,omitempty"`
 	// Egress lists internet destinations the range may reach, by name. Everything else stays blocked.
 	// It needs the Cilium policy engine.
 	Egress []Egress `json:"egress,omitempty"`
@@ -91,6 +93,121 @@ type Flag struct {
 	Objective string `json:"objective"`
 	Host      string `json:"host,omitempty"`
 	SHA256    string `json:"sha256"`
+}
+
+// Traffic actions, the states of a generator's Markov chain.
+const (
+	ActionBrowse = "browse"
+	ActionSearch = "search"
+	ActionLogin  = "login"
+	ActionUpload = "upload"
+)
+
+// TrafficActions lists the actions in a fixed order.
+var TrafficActions = []string{ActionBrowse, ActionSearch, ActionLogin, ActionUpload}
+
+// TrafficPrefix starts the name of a traffic generator's Deployment.
+const TrafficPrefix = "traffic-"
+
+// Traffic is a group of simulated users that send requests to one host.
+type Traffic struct {
+	Name   string        `json:"name"`
+	Target TrafficTarget `json:"target"`
+	// Users is the number of independent users (cookie jars), default 1.
+	Users int `json:"users,omitempty"`
+	// RatePerMinute is the total request rate across users, default 30.
+	RatePerMinute int `json:"ratePerMinute,omitempty"`
+	// Networks are the segments the generator sits on; default the target host's.
+	Networks    []string                      `json:"networks,omitempty"`
+	Actions     TrafficActionSet              `json:"actions"`
+	Transitions map[string]map[string]float64 `json:"transitions,omitempty"`
+	Network     *NetworkConditions            `json:"network,omitempty"`
+}
+
+// TrafficTarget is the host and port a generator talks to.
+type TrafficTarget struct {
+	Host   string `json:"host"`
+	Port   int32  `json:"port"`
+	Scheme string `json:"scheme,omitempty"`
+}
+
+// TrafficActionSet configures the actions a generator's users take.
+type TrafficActionSet struct {
+	Browse *BrowseAction `json:"browse,omitempty"`
+	Search *SearchAction `json:"search,omitempty"`
+	Login  *LoginAction  `json:"login,omitempty"`
+	Upload *UploadAction `json:"upload,omitempty"`
+}
+
+// Enabled lists the configured actions in TrafficActions order.
+func (a TrafficActionSet) Enabled() []string {
+	var out []string
+	for _, name := range TrafficActions {
+		if a.Has(name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// Has reports whether action name is configured.
+func (a TrafficActionSet) Has(name string) bool {
+	switch name {
+	case ActionBrowse:
+		return a.Browse != nil
+	case ActionSearch:
+		return a.Search != nil
+	case ActionLogin:
+		return a.Login != nil
+	case ActionUpload:
+		return a.Upload != nil
+	}
+	return false
+}
+
+// BrowseAction fetches one of Paths.
+type BrowseAction struct {
+	Paths []string `json:"paths"`
+}
+
+// SearchAction fetches Path?Param=<one of Terms>.
+type SearchAction struct {
+	Path  string   `json:"path"`
+	Param string   `json:"param"`
+	Terms []string `json:"terms"`
+}
+
+// LoginAction posts Fields as a form to Path; the user keeps the cookies it gets back.
+type LoginAction struct {
+	Path   string            `json:"path"`
+	Fields map[string]string `json:"fields"`
+}
+
+// UploadAction posts a small generated file as multipart field Field, with Fields alongside.
+type UploadAction struct {
+	Path   string            `json:"path"`
+	Field  string            `json:"field"`
+	Fields map[string]string `json:"fields,omitempty"`
+}
+
+// NetworkConditions are the latency, jitter and loss a generator simulates on its own requests.
+type NetworkConditions struct {
+	LatencyMs   int     `json:"latencyMs,omitempty"`
+	JitterMs    int     `json:"jitterMs,omitempty"`
+	LossPercent float64 `json:"lossPercent,omitempty"`
+}
+
+// TrafficNetworks are the segments generator g sits on.
+func (s Scenario) TrafficNetworks(g Traffic) []string {
+	if len(g.Networks) > 0 {
+		return g.Networks
+	}
+	for _, h := range s.Hosts {
+		if h.Name == g.Target.Host {
+			return s.HostNetworks(h)
+		}
+	}
+	return s.NetworkNames()
 }
 
 // Egress allows TCP to one host name outside the range.
@@ -311,6 +428,65 @@ func (s Scenario) Validate() error {
 		}
 		if !sha256Hex.MatchString(f.SHA256) {
 			add("flags[%d]: sha256 must be 64 lowercase hex characters", i)
+		}
+	}
+	generators := map[string]bool{}
+	for i, g := range s.Traffic {
+		where := fmt.Sprintf("traffic[%d]", i)
+		if !dnsLabel.MatchString(g.Name) || len(g.Name) > 40 {
+			add("%s: name %q must be a DNS label of at most 40 characters", where, g.Name)
+		}
+		if generators[g.Name] {
+			add("%s: duplicate name %q", where, g.Name)
+		}
+		generators[g.Name] = true
+		if seen[TrafficPrefix+g.Name] {
+			add("%s: name %q clashes with host %q", where, g.Name, TrafficPrefix+g.Name)
+		}
+		var target *Host
+		for j := range s.Hosts {
+			if s.Hosts[j].Name == g.Target.Host {
+				target = &s.Hosts[j]
+			}
+		}
+		if target == nil {
+			add("%s: unknown target host %q", where, g.Target.Host)
+		} else if !slices.ContainsFunc(target.Ports, func(p Port) bool { return p.Port == g.Target.Port }) {
+			add("%s: host %q has no port %d", where, g.Target.Host, g.Target.Port)
+		}
+		if g.Target.Scheme != "" && g.Target.Scheme != "http" && g.Target.Scheme != "https" {
+			add("%s: scheme %q must be http or https", where, g.Target.Scheme)
+		}
+		if g.Users < 0 || g.Users > 50 {
+			add("%s: users must be between 1 and 50", where)
+		}
+		if g.RatePerMinute < 0 || g.RatePerMinute > 6000 {
+			add("%s: ratePerMinute must be between 1 and 6000", where)
+		}
+		checkNetworks(where, g.Networks)
+		if len(g.Actions.Enabled()) == 0 {
+			add("%s: at least one action is required", where)
+		}
+		for from, next := range g.Transitions {
+			if !g.Actions.Has(from) {
+				add("%s: transitions from %q, which is not a configured action", where, from)
+			}
+			var total float64
+			for to, w := range next {
+				if !g.Actions.Has(to) {
+					add("%s: transition %s -> %s goes to an action that is not configured", where, from, to)
+				}
+				if w < 0 {
+					add("%s: transition %s -> %s has a negative weight", where, from, to)
+				}
+				total += w
+			}
+			if total <= 0 {
+				add("%s: transitions from %q have no positive weight", where, from)
+			}
+		}
+		if n := g.Network; n != nil && (n.LatencyMs < 0 || n.JitterMs < 0 || n.LossPercent < 0 || n.LossPercent > 100) {
+			add("%s: network conditions out of range", where)
 		}
 	}
 	for i, e := range s.Egress {

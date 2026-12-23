@@ -218,3 +218,50 @@ func TestSchemaIsEmbedded(t *testing.T) {
 		t.Fatalf("schema: %v", err)
 	}
 }
+
+func TestTrafficValidation(t *testing.T) {
+	cat, err := LoadDir("../../scenarios")
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := cat["dvwa-busy"]
+	if len(busy.Traffic) != 1 || len(busy.Traffic[0].Actions.Enabled()) != 4 {
+		t.Fatalf("dvwa-busy traffic = %+v", busy.Traffic)
+	}
+	seg, err := Parse([]byte(segmented))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seg.Traffic = []Traffic{{Name: "users", Target: TrafficTarget{Host: "api", Port: 8080}, Actions: TrafficActionSet{Browse: &BrowseAction{Paths: []string{"/"}}}}}
+	if err := seg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := seg.TrafficNetworks(seg.Traffic[0]); len(got) != 1 || got[0] != "app" {
+		t.Errorf("generator networks = %v, want the target's [app]", got)
+	}
+	bad := map[string]func(*Traffic){
+		"unknown host":        func(g *Traffic) { g.Target.Host = "nope" },
+		"unknown port":        func(g *Traffic) { g.Target.Port = 9 },
+		"no actions":          func(g *Traffic) { g.Actions = TrafficActionSet{} },
+		"unknown network":     func(g *Traffic) { g.Networks = []string{"lan"} },
+		"transition to unset": func(g *Traffic) { g.Transitions = map[string]map[string]float64{"browse": {"login": 1}} },
+		"zero weights":        func(g *Traffic) { g.Transitions = map[string]map[string]float64{"browse": {"browse": 0}} },
+		"loss over 100":       func(g *Traffic) { g.Network = &NetworkConditions{LossPercent: 101} },
+	}
+	for name, mutate := range bad {
+		t.Run(name, func(t *testing.T) {
+			s := seg
+			g := s.Traffic[0]
+			mutate(&g)
+			s.Traffic = []Traffic{g}
+			if err := s.Validate(); err == nil {
+				t.Fatal("expected error")
+			}
+		})
+	}
+	clash := seg
+	clash.Hosts = append(append([]Host{}, seg.Hosts...), Host{Name: "traffic-users", Image: "x", Networks: []string{"app"}, Ports: []Port{{Name: "p", Port: 1}}})
+	if err := clash.Validate(); err == nil {
+		t.Error("accepted a host named like the generator")
+	}
+}

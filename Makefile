@@ -42,6 +42,13 @@ fmt: ## Format Go code
 tidy: ## Tidy Go modules
 	go mod tidy
 
+TRAFFIC_IMAGE ?= haytham-traffic:dev
+
+.PHONY: traffic-image
+traffic-image: ## Build the background traffic agent image and load it into the kind cluster
+	docker build -f Dockerfile.traffic -t $(TRAFFIC_IMAGE) --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) .
+	kind load docker-image $(TRAFFIC_IMAGE) --name $(KIND_CLUSTER)
+
 .PHONY: scenarios-validate
 scenarios-validate: ## Check every scenario in ./scenarios against format v1
 	go run ./cmd/haytham scenario validate scenarios/*/
