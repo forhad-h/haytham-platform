@@ -1,6 +1,7 @@
 # A VM host next to the attacker box (Plan 08). Needs KubeVirt (make kubevirt-install). CirrOS is a
 # tiny test image whose login is printed on its console (cirros / gocubsgo); swap in a containerDisk of
 # Metasploitable or another vulnerable OS for real exercises.
+apiVersion: haytham.dev/v1
 slug: vm-demo
 name: VM host demo (CirrOS)
 description: >-

@@ -150,6 +150,7 @@ type scenarioView struct {
 	Objectives      []scenario.Objective `json:"objectives"`
 	Hosts           []string             `json:"hosts"`
 	VMHosts         []string             `json:"vm_hosts"`
+	Networks        []string             `json:"networks"`
 }
 
 func (s *Server) handleScenarios(w http.ResponseWriter, _ *http.Request) {
@@ -167,7 +168,7 @@ func (s *Server) handleScenarios(w http.ResponseWriter, _ *http.Request) {
 		out = append(out, scenarioView{
 			Slug: sc.Slug, Name: sc.Name, Description: sc.Description, Difficulty: sc.Difficulty,
 			Category: sc.Category, DurationMinutes: sc.DurationMinutes, MitreTechniques: sc.MitreTechniques,
-			Objectives: sc.Objectives, Hosts: hosts, VMHosts: vms,
+			Objectives: sc.Objectives, Hosts: hosts, VMHosts: vms, Networks: sc.NetworkNames(),
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"scenarios": out})

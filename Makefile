@@ -42,6 +42,10 @@ fmt: ## Format Go code
 tidy: ## Tidy Go modules
 	go mod tidy
 
+.PHONY: scenarios-validate
+scenarios-validate: ## Check every scenario in ./scenarios against format v1
+	go run ./cmd/haytham scenario validate scenarios/*/
+
 .PHONY: run
 run: ## Run the orchestrator locally
 	go run ./cmd/haytham-orchestrator serve
