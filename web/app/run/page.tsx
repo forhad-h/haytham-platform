@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { AccessInfo } from "@/components/access-info";
+import { AtomicsPanel } from "@/components/atomics-panel";
 import { RunStatusBadge } from "@/components/run-status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -88,6 +89,7 @@ function RunDetail() {
           </CardContent>
         </Card>
       </div>
+      {r.status === "running" && me.role === "instructor" && <AtomicsPanel runId={r.id} />}
       {actionError && <p className="text-sm text-destructive">{actionError}</p>}
       {isActive(r) && me.role === "instructor" && (
         <div className="flex gap-2">

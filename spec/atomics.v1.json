@@ -1,0 +1,120 @@
+{
+  "version": "haytham.dev/atomics/v1",
+  "description": "A curated, ATT&CK-aligned catalogue of small Linux tests (inspired by Atomic Red Team) that a range host can run to produce observable adversary behaviour for detection exercises. Each test uses only a POSIX shell and common tools, changes little, and cleans up after itself.",
+  "techniques": [
+    {
+      "id": "T1033",
+      "name": "System Owner/User Discovery",
+      "tactic": "discovery"
+    },
+    {
+      "id": "T1082",
+      "name": "System Information Discovery",
+      "tactic": "discovery"
+    },
+    {
+      "id": "T1083",
+      "name": "File and Directory Discovery",
+      "tactic": "discovery"
+    },
+    {
+      "id": "T1057",
+      "name": "Process Discovery",
+      "tactic": "discovery"
+    },
+    {
+      "id": "T1016",
+      "name": "System Network Configuration Discovery",
+      "tactic": "discovery"
+    },
+    {
+      "id": "T1059.004",
+      "name": "Command and Scripting Interpreter: Unix Shell",
+      "tactic": "execution"
+    },
+    {
+      "id": "T1070.004",
+      "name": "Indicator Removal: File Deletion",
+      "tactic": "defense-evasion"
+    },
+    {
+      "id": "T1552.001",
+      "name": "Unsecured Credentials: Credentials In Files",
+      "tactic": "credential-access"
+    },
+    {
+      "id": "T1105",
+      "name": "Ingress Tool Transfer",
+      "tactic": "command-and-control"
+    }
+  ],
+  "atomics": [
+    {
+      "id": "t1033-whoami",
+      "technique": "T1033",
+      "name": "Identify the current user",
+      "description": "Print the effective user and group identity, as an intruder does to learn their foothold.",
+      "command": "whoami; id"
+    },
+    {
+      "id": "t1082-system-info",
+      "technique": "T1082",
+      "name": "Collect host and OS details",
+      "description": "Read the kernel version and the OS release, a first step in profiling a compromised host.",
+      "command": "uname -a; (cat /etc/os-release 2>/dev/null || cat /etc/*release 2>/dev/null) | head -n 20"
+    },
+    {
+      "id": "t1083-enumerate-home",
+      "technique": "T1083",
+      "name": "Enumerate home and web roots",
+      "description": "List common locations where files of interest live.",
+      "command": "ls -la / 2>/dev/null; find /home /var/www /srv -maxdepth 3 2>/dev/null | head -n 50"
+    },
+    {
+      "id": "t1057-process-list",
+      "technique": "T1057",
+      "name": "List running processes",
+      "description": "Enumerate processes to find services and defences.",
+      "command": "ps aux 2>/dev/null || ps -ef 2>/dev/null || ls /proc 2>/dev/null | grep -E '^[0-9]+$'"
+    },
+    {
+      "id": "t1016-network-config",
+      "technique": "T1016",
+      "name": "Read network configuration",
+      "description": "Read addresses and DNS settings to map the segment the host sits on.",
+      "command": "(ip addr 2>/dev/null || ifconfig -a 2>/dev/null || cat /proc/net/fib_trie 2>/dev/null | head); echo '--- resolv.conf ---'; cat /etc/resolv.conf 2>/dev/null"
+    },
+    {
+      "id": "t1059004-shell-marker",
+      "technique": "T1059.004",
+      "name": "Run a shell command that drops a marker",
+      "description": "Execute a shell command that writes a marker file, standing in for an interactive command.",
+      "command": "echo \"haytham-atomic $(date -u +%FT%TZ)\" > /tmp/haytham-t1059.txt && cat /tmp/haytham-t1059.txt",
+      "check": "test -f /tmp/haytham-t1059.txt",
+      "cleanup": "rm -f /tmp/haytham-t1059.txt"
+    },
+    {
+      "id": "t1070004-file-deletion",
+      "technique": "T1070.004",
+      "name": "Create then delete an indicator file",
+      "description": "Write a file and delete it, as an intruder removes traces of their activity.",
+      "command": "f=/tmp/haytham-indicator.$$; echo trace > \"$f\" && ls -l \"$f\" && rm -f \"$f\" && (test -f \"$f\" && echo STILL-THERE || echo DELETED)",
+      "check": "echo ok"
+    },
+    {
+      "id": "t1552001-grep-secrets",
+      "technique": "T1552.001",
+      "name": "Search configuration files for secrets",
+      "description": "Grep common config paths for password-like strings, a quick credential sweep.",
+      "command": "grep -rniE 'password|passwd|secret|api[_-]?key' /etc /var/www 2>/dev/null | head -n 20; echo '--- done ---'"
+    },
+    {
+      "id": "t1105-egress-check",
+      "technique": "T1105",
+      "name": "Attempt an outbound download",
+      "description": "Try to fetch a file from the internet. In an isolated range the command fails (a blocked connection or no download tool), which confirms egress is blocked; detections can still see the attempt.",
+      "command": "if command -v curl >/dev/null 2>&1; then curl -sS --max-time 8 -o /dev/null -w 'HTTP %{http_code}\\n' https://example.com; elif command -v wget >/dev/null 2>&1; then wget -q -T 8 -O /dev/null https://example.com; else echo 'no curl or wget' >&2; exit 127; fi",
+      "expectFailure": true
+    }
+  ]
+}

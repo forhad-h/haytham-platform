@@ -21,6 +21,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/forhad-h/haytham-platform/internal/api"
+	"github.com/forhad-h/haytham-platform/internal/atomics"
 	"github.com/forhad-h/haytham-platform/internal/console"
 	"github.com/forhad-h/haytham-platform/internal/emulation"
 	"github.com/forhad-h/haytham-platform/internal/identity"
@@ -143,10 +144,16 @@ func serve(args []string) error {
 	if *attackerImage != "" {
 		term = &api.Terminal{Exec: &terminal.Kube{Client: kube, Config: kubeCfg}, Audit: &terminal.Audit{Dir: *auditDir}}
 	}
+	exec := &emulation.Kube{Client: kube, Config: kubeCfg}
 	var emu api.Emulator
 	if *calderaImage != "" {
-		emu = &emulation.Caldera{Exec: &emulation.Kube{Client: kube, Config: kubeCfg}}
+		emu = &emulation.Caldera{Exec: exec}
 	}
+	atomicCatalogue, err := atomics.Load()
+	if err != nil {
+		return fmt.Errorf("load atomics catalogue: %w", err)
+	}
+	atomicSvc := &api.AtomicService{Catalogue: atomicCatalogue, AtomicRunner: &atomics.Runner{Exec: exec, Catalogue: atomicCatalogue}}
 	// The dynamic client creates CiliumNetworkPolicies and KubeVirt VMs.
 	if prov.Dynamic, err = dynamic.NewForConfig(kubeCfg); err != nil {
 		return fmt.Errorf("kubernetes dynamic client: %w", err)
@@ -201,7 +208,7 @@ func serve(args []string) error {
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu}),
+		Handler:           api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

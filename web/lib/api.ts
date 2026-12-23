@@ -85,6 +85,33 @@ export class ApiError extends Error {
   }
 }
 
+export interface Atomic {
+  id: string;
+  technique: string;
+  name: string;
+  description: string;
+  elevationRequired?: boolean;
+  expectFailure?: boolean;
+  suggested?: boolean;
+}
+
+export interface AtomicList {
+  techniques: { id: string; name: string; tactic: string }[];
+  atomics: Atomic[];
+  scenario_techniques: string[];
+  hosts: string[];
+}
+
+export interface AtomicResult {
+  atomic: string;
+  technique: string;
+  host: string;
+  exit_code: number;
+  output: string;
+  succeeded: boolean;
+  cleaned_up?: boolean;
+}
+
 export const apiBase = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/, "");
 
 // Set by the AuthProvider once a user has signed in; requests carry the token as a bearer.
@@ -151,6 +178,12 @@ export const api = {
   teardown: (id: string) => request<Run>(`/v1/runs/${encodeURIComponent(id)}`, { method: "DELETE" }),
   pause: (id: string) => request<Run>(`/v1/runs/${encodeURIComponent(id)}/pause`, { method: "POST" }),
   resume: (id: string) => request<Run>(`/v1/runs/${encodeURIComponent(id)}/resume`, { method: "POST" }),
+  runAtomics: (id: string) => request<AtomicList>(`/v1/runs/${encodeURIComponent(id)}/atomics`),
+  runAtomic: (id: string, host: string, atomic: string) =>
+    request<AtomicResult>(`/v1/runs/${encodeURIComponent(id)}/atomics`, {
+      method: "POST",
+      body: JSON.stringify({ host, atomic }),
+    }),
 };
 
 /** Runs that still hold (or are about to hold) a range. */

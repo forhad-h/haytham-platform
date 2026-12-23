@@ -104,6 +104,8 @@ jobs:
         run: ./scripts/e2e-traffic.sh
       - name: Adversary emulation e2e (Caldera)
         run: ./scripts/e2e-caldera.sh
+      - name: Atomic Red Team e2e
+        run: ./scripts/e2e-atomics.sh
       - name: Durable lifecycle e2e (crash, pause/resume, expiry)
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/haytham?sslmode=disable
