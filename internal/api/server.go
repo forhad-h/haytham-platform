@@ -56,6 +56,8 @@ type Options struct {
 	Terminal *Terminal
 	// VNC enables the consoles of VM hosts.
 	VNC console.VNC
+	// Emulator enables adversary emulation commands (Plan 15).
+	Emulator Emulator
 }
 
 // New builds a Server with all routes registered.
@@ -78,6 +80,7 @@ func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Se
 	s.mux.HandleFunc("GET /v1/runs/{id}/hosts/{host}/vnc", s.authenticated(s.handleVNC))
 	s.mux.HandleFunc("GET /v1/runs/{id}/sessions", s.instructor(s.handleListSessions))
 	s.mux.HandleFunc("GET /v1/runs/{id}/sessions/{session}", s.instructor(s.handleGetSession))
+	s.registerEmulation()
 	s.mux.HandleFunc("GET /v1/teams", s.authenticated(s.handleListTeams))
 	s.mux.HandleFunc("POST /v1/teams", s.instructor(s.handleCreateTeam))
 	s.mux.HandleFunc("GET /v1/teams/{id}", s.authenticated(s.handleGetTeam))

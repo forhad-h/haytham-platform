@@ -38,7 +38,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 12 | Background traffic generator | 2 | done |
 | 13 | Fast cold start and scale benchmark | 2 | 13a done (warm pools: 13b) |
 | 14 | Platform observability | x | planned |
-| 15 | Caldera adversary emulation | 3 | planned |
+| 15 | Caldera adversary emulation | 3 | done |
 | 16 | Atomic Red Team and technique selection | 3 | planned |
 | 17 | Adversary playbooks and attack chains | 3 | planned |
 | 18 | Range telemetry pipeline | 4 | planned |
@@ -318,6 +318,11 @@ exporter at it instead of deploying a second copy.
 
 **Deliverables.** Caldera deployed per run (or shared with per-run operations); Sandcat agents injected into
 target hosts; orchestrator API to start an operation against a run.
+
+**Built.** `emulation:` in the scenario format; a Caldera server per run (`--caldera-image`) with per-run keys
+and policies that admit only agent hosts; Sandcat install and the Caldera API over the exec API
+(`internal/emulation`); `/v1/runs/{id}/emulation/*` endpoints; `scripts/e2e-caldera.sh` runs Discovery against
+`dvwa-busy` in CI. Reference: [docs/adversary-emulation.md](../docs/adversary-emulation.md).
 
 ### Plan 16 — Atomic Red Team and technique selection
 

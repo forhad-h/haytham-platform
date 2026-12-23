@@ -1,6 +1,7 @@
 # DVWA plus background users (Plan 12). Same hosts as scenarios/dvwa; the traffic profile keeps about
-# one request per second flowing so attacks have ordinary activity around them. Needs the orchestrator
-# started with --traffic-image.
+# one request per second flowing so attacks have ordinary activity around them, and a Caldera server can
+# run an automated adversary from an agent on dvwa (Plan 15). Needs the orchestrator started with
+# --traffic-image and --caldera-image.
 apiVersion: haytham.dev/v1
 slug: dvwa-busy
 name: DVWA under everyday traffic
@@ -96,3 +97,6 @@ traffic:
       latencyMs: 40
       jitterMs: 20
       lossPercent: 2
+emulation:
+  agents: [dvwa]
+  adversaries: [Discovery]

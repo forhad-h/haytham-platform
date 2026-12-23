@@ -265,3 +265,29 @@ func TestTrafficValidation(t *testing.T) {
 		t.Error("accepted a host named like the generator")
 	}
 }
+
+func TestEmulationValidation(t *testing.T) {
+	cat, err := LoadDir("../../scenarios")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := cat["dvwa-busy"].Emulation; e == nil || e.Agents[0] != "dvwa" {
+		t.Fatalf("dvwa-busy emulation = %+v", e)
+	}
+	base := cat["dvwa-busy"]
+	for name, e := range map[string]*Emulation{
+		"unknown host": {Agents: []string{"nope"}},
+		"no agents":    {Agents: nil},
+	} {
+		s := base
+		s.Emulation = e
+		if err := s.Validate(); err == nil {
+			t.Errorf("%s: expected error", name)
+		}
+	}
+	vm := cat["vm-demo"]
+	vm.Emulation = &Emulation{Agents: []string{"target"}}
+	if err := vm.Validate(); err == nil {
+		t.Error("accepted a vm agent host")
+	}
+}

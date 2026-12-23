@@ -25,6 +25,7 @@ A scenario is a directory `scenarios/<slug>/` with a `scenario.yaml` and, option
 | `attacker` | no | `{networks}`: segments the attacker box sits on (default: all) |
 | `flags` | no | `{id, objective, host, sha256}`: secrets planted in the range, stored only as SHA-256 digests |
 | `egress` | no | Internet host names the range may reach (Cilium policy engine only) |
+| `emulation` | no | `{agents, adversaries}`: a Caldera server in the range and Sandcat agents on the listed container hosts (Plan 15) |
 | `traffic` | no | Background users (Plan 12): `{name, target: {host, port}, users, ratePerMinute, actions, transitions, network}` |
 
 Each segment becomes a pod label (`segment.haytham.io/<name>: "true"`) on every host that sits on it, and

@@ -109,6 +109,9 @@
       "items": {
         "$ref": "#/$defs/traffic"
       }
+    },
+    "emulation": {
+      "$ref": "#/$defs/emulation"
     }
   },
   "$defs": {
@@ -560,6 +563,32 @@
     "path": {
       "type": "string",
       "pattern": "^/"
+    },
+    "emulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agents"
+      ],
+      "description": "Adversary emulation (Plan 15): a MITRE Caldera server in the range and Sandcat agents on the listed hosts.",
+      "properties": {
+        "agents": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/dnsLabel"
+          },
+          "description": "Container hosts that get a Sandcat agent. They need sh and curl or wget."
+        },
+        "adversaries": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Caldera adversaries (names or ids) suggested for this scenario."
+        }
+      }
     }
   }
 }

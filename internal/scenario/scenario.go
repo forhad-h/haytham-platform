@@ -60,6 +60,8 @@ type Scenario struct {
 	Flags []Flag `json:"flags,omitempty"`
 	// Traffic are background users that keep the range busy (Plan 12).
 	Traffic []Traffic `json:"traffic,omitempty"`
+	// Emulation runs an automated adversary against the range (Plan 15).
+	Emulation *Emulation `json:"emulation,omitempty"`
 	// Egress lists internet destinations the range may reach, by name. Everything else stays blocked.
 	// It needs the Cilium policy engine.
 	Egress []Egress `json:"egress,omitempty"`
@@ -93,6 +95,16 @@ type Flag struct {
 	Objective string `json:"objective"`
 	Host      string `json:"host,omitempty"`
 	SHA256    string `json:"sha256"`
+}
+
+// CalderaHost is the reserved host name of a range's Caldera server.
+const CalderaHost = "caldera"
+
+// Emulation puts a Caldera server in the range and Sandcat agents on Agents.
+type Emulation struct {
+	Agents []string `json:"agents"`
+	// Adversaries are Caldera adversary names or ids suggested for the scenario.
+	Adversaries []string `json:"adversaries,omitempty"`
 }
 
 // Traffic actions, the states of a generator's Markov chain.
@@ -428,6 +440,23 @@ func (s Scenario) Validate() error {
 		}
 		if !sha256Hex.MatchString(f.SHA256) {
 			add("flags[%d]: sha256 must be 64 lowercase hex characters", i)
+		}
+	}
+	if e := s.Emulation; e != nil {
+		if len(e.Agents) == 0 {
+			add("emulation: at least one agent host is required")
+		}
+		if seen[CalderaHost] {
+			add("emulation: the host name %q is reserved for the Caldera server", CalderaHost)
+		}
+		for _, a := range e.Agents {
+			i := slices.IndexFunc(s.Hosts, func(h Host) bool { return h.Name == a })
+			switch {
+			case i < 0:
+				add("emulation: unknown agent host %q", a)
+			case s.Hosts[i].IsVM():
+				add("emulation: agent host %q is a vm; agents go on container hosts", a)
+			}
 		}
 	}
 	generators := map[string]bool{}
