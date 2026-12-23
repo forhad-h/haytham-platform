@@ -1,6 +1,7 @@
 # DVWA (Damn Vulnerable Web Application) — https://github.com/digininja/DVWA
 # Deliberately vulnerable. The database credentials below are DVWA's documented defaults and only
 # exist inside the team's isolated range namespace.
+apiVersion: haytham.dev/v1
 slug: dvwa
 name: DVWA web exploitation
 description: >-

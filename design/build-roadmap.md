@@ -32,7 +32,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 06 | Cilium policies, flow visibility and isolation suite | 1 | done |
 | 07 | In-browser terminal (xterm.js) | 1 | done |
 | 08 | KubeVirt VM hosts and noVNC console | 1 | done |
-| 09 | Scenario format v1 and OCI packaging | 2 | planned |
+| 09 | Scenario format v1 and OCI packaging | 2 | done |
 | 10 | Multi-host topologies (Juice Shop + API + DB) | 2 | planned |
 | 11 | Routed segments: VyOS / Open vSwitch | 2 | planned |
 | 12 | Background traffic generator | 2 | planned |
@@ -246,6 +246,15 @@ the RFB banner through the console proxy.
 **Deliverables.** Versioned scenario schema (hosts, networks/subnets, links, objectives, flags) with JSON
 Schema validation; `haytham scenario push/pull` storing scenarios as OCI artifacts (ORAS) in any registry;
 `network_topology` and `objectives` columns filled from it.
+
+**Acceptance.** Repo scenarios validate against the schema; a scenario pushed to a registry pulls back byte for
+byte with the same digest; hostile artifacts (wrong type, path traversal, links, invalid scenario) are refused
+without writing anything (`scripts/e2e-scenario-oci.sh` in CI against `registry:2`).
+
+**Built.** `spec/scenario.v1.schema.json` (apiVersion `haytham.dev/v1`; adds networks with CIDRs, host
+membership, links between segments, attacker placement and SHA-256 flags), `cmd/haytham` CLI
+(`scenario validate|push|pull|hash-flag|schema`), `internal/scenariopkg` (oras-go). Format reference:
+[docs/scenario-format.md](../docs/scenario-format.md). Segment enforcement is Plan 10.
 
 ### Plan 10 — Multi-host topologies
 

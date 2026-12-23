@@ -20,6 +20,7 @@ export interface Scenario {
   objectives: Objective[];
   hosts: string[];
   vm_hosts?: string[];
+  networks?: string[];
 }
 
 export interface AccessPoint {

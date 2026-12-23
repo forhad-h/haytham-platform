@@ -1,10 +1,15 @@
 // Package scenario loads and validates range scenario definitions from scenarios/<slug>/scenario.yaml.
+//
+// The format is versioned by apiVersion. Version 1 (haytham.dev/v1) is described by the JSON Schema in
+// spec/scenario.v1.schema.json; Parse checks a document against that schema first, then checks what a
+// schema cannot express (references between hosts, networks, objectives and flags).
 package scenario
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +19,12 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	"sigs.k8s.io/yaml"
 )
+
+// APIVersionV1 is the apiVersion of scenario format v1.
+const APIVersionV1 = "haytham.dev/v1"
+
+// DefaultNetwork is the implicit segment every host sits on when a scenario declares no networks.
+const DefaultNetwork = "default"
 
 // Allowed values for difficulty and category, matching the README schema comments.
 var (
@@ -25,10 +36,12 @@ var (
 	dnsLabel  = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 	techIDRef = regexp.MustCompile(`^T[0-9]{4}(\.[0-9]{3})?$`)
 	fqdn      = regexp.MustCompile(`^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+	sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 // Scenario is one exercise: the hosts to run and what trainees must achieve.
 type Scenario struct {
+	APIVersion      string      `json:"apiVersion"`
 	Slug            string      `json:"slug"`
 	Name            string      `json:"name"`
 	Description     string      `json:"description,omitempty"`
@@ -37,10 +50,47 @@ type Scenario struct {
 	DurationMinutes int         `json:"durationMinutes"`
 	MitreTechniques []string    `json:"mitreTechniques,omitempty"`
 	Objectives      []Objective `json:"objectives"`
-	Hosts           []Host      `json:"hosts"`
+	// Networks are the range's segments. Empty means one implicit segment, DefaultNetwork.
+	Networks []Network `json:"networks,omitempty"`
+	Hosts    []Host    `json:"hosts"`
+	// Links allow traffic from one segment to another; hosts on the same segment always reach each other.
+	Links    []Link    `json:"links,omitempty"`
+	Attacker *Attacker `json:"attacker,omitempty"`
+	// Flags are secrets planted in the range, kept only as SHA-256 digests.
+	Flags []Flag `json:"flags,omitempty"`
 	// Egress lists internet destinations the range may reach, by name. Everything else stays blocked.
 	// It needs the Cilium policy engine.
 	Egress []Egress `json:"egress,omitempty"`
+}
+
+// Network is one segment of the range (for example dmz, app, data).
+type Network struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	// CIDR is the segment's IPv4 subnet. Container hosts ignore it; routed segments (Plan 11) use it.
+	CIDR string `json:"cidr,omitempty"`
+}
+
+// Link allows TCP on Ports from hosts on network From to hosts on network To.
+type Link struct {
+	From        string  `json:"from"`
+	To          string  `json:"to"`
+	Ports       []int32 `json:"ports"`
+	Description string  `json:"description,omitempty"`
+}
+
+// Attacker places the per-range attacker box. A nil Attacker, or one with no networks, sits on every
+// segment.
+type Attacker struct {
+	Networks []string `json:"networks,omitempty"`
+}
+
+// Flag is a secret a trainee finds to prove an objective. Only its digest is kept in the scenario.
+type Flag struct {
+	ID        string `json:"id"`
+	Objective string `json:"objective"`
+	Host      string `json:"host,omitempty"`
+	SHA256    string `json:"sha256"`
 }
 
 // Egress allows TCP to one host name outside the range.
@@ -66,8 +116,10 @@ const (
 type Host struct {
 	Name string `json:"name"`
 	// Kind is "container" (the default) or "vm".
-	Kind      string    `json:"kind,omitempty"`
-	Image     string    `json:"image"`
+	Kind  string `json:"kind,omitempty"`
+	Image string `json:"image"`
+	// Networks are the segments the host sits on; required when the scenario declares networks.
+	Networks  []string  `json:"networks,omitempty"`
 	Ports     []Port    `json:"ports,omitempty"`
 	Env       []EnvVar  `json:"env,omitempty"`
 	Resources Resources `json:"resources,omitempty"`
@@ -105,6 +157,9 @@ func (s Scenario) Validate() error {
 	if !dnsLabel.MatchString(s.Slug) {
 		add("slug %q must be a DNS label", s.Slug)
 	}
+	if s.APIVersion != APIVersionV1 {
+		add("apiVersion %q must be %s", s.APIVersion, APIVersionV1)
+	}
 	if s.Name == "" {
 		add("name is required")
 	}
@@ -124,6 +179,50 @@ func (s Scenario) Validate() error {
 	}
 	if len(s.Objectives) == 0 {
 		add("at least one objective is required")
+	}
+	objectives := map[string]bool{}
+	for i, o := range s.Objectives {
+		if !dnsLabel.MatchString(o.ID) {
+			add("objectives[%d]: id %q must be a DNS label", i, o.ID)
+		}
+		if objectives[o.ID] {
+			add("objectives[%d]: duplicate id %q", i, o.ID)
+		}
+		objectives[o.ID] = true
+	}
+	networks := map[string]bool{}
+	var prefixes []netip.Prefix
+	for i, n := range s.Networks {
+		if !dnsLabel.MatchString(n.Name) {
+			add("networks[%d]: name %q must be a DNS label", i, n.Name)
+		}
+		if networks[n.Name] {
+			add("networks[%d]: duplicate name %q", i, n.Name)
+		}
+		networks[n.Name] = true
+		if n.CIDR == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(n.CIDR)
+		if err != nil || !p.Addr().Is4() || p.Masked() != p {
+			add("networks[%d]: cidr %q must be an IPv4 network address with a prefix length", i, n.CIDR)
+			continue
+		}
+		for _, q := range prefixes {
+			if p.Overlaps(q) {
+				add("networks[%d]: cidr %s overlaps %s", i, p, q)
+			}
+		}
+		prefixes = append(prefixes, p)
+	}
+	checkNetworks := func(where string, names []string) {
+		for _, n := range names {
+			if len(s.Networks) == 0 {
+				add("%s: network %q is not declared (the scenario declares no networks)", where, n)
+			} else if !networks[n] {
+				add("%s: unknown network %q", where, n)
+			}
+		}
 	}
 	if len(s.Hosts) == 0 {
 		add("at least one host is required")
@@ -149,6 +248,10 @@ func (s Scenario) Validate() error {
 		if h.Image == "" {
 			add("hosts[%d]: image is required", i)
 		}
+		if len(s.Networks) > 0 && len(h.Networks) == 0 {
+			add("hosts[%d]: networks is required when the scenario declares networks", i)
+		}
+		checkNetworks(fmt.Sprintf("hosts[%d]", i), h.Networks)
 		if len(h.Ports) == 0 {
 			add("hosts[%d]: at least one port is required", i)
 		}
@@ -169,6 +272,42 @@ func (s Scenario) Validate() error {
 			}
 		}
 	}
+	for i, l := range s.Links {
+		checkNetworks(fmt.Sprintf("links[%d]", i), []string{l.From, l.To})
+		if l.From == l.To {
+			add("links[%d]: from and to are the same network %q (hosts on one network already reach each other)", i, l.From)
+		}
+		if len(l.Ports) == 0 {
+			add("links[%d]: at least one port is required", i)
+		}
+		for _, p := range l.Ports {
+			if p < 1 || p > 65535 {
+				add("links[%d]: port %d out of range", i, p)
+			}
+		}
+	}
+	if s.Attacker != nil {
+		checkNetworks("attacker", s.Attacker.Networks)
+	}
+	flags := map[string]bool{}
+	for i, f := range s.Flags {
+		if !dnsLabel.MatchString(f.ID) {
+			add("flags[%d]: id %q must be a DNS label", i, f.ID)
+		}
+		if flags[f.ID] {
+			add("flags[%d]: duplicate id %q", i, f.ID)
+		}
+		flags[f.ID] = true
+		if !objectives[f.Objective] {
+			add("flags[%d]: unknown objective %q", i, f.Objective)
+		}
+		if f.Host != "" && !seen[f.Host] {
+			add("flags[%d]: unknown host %q", i, f.Host)
+		}
+		if !sha256Hex.MatchString(f.SHA256) {
+			add("flags[%d]: sha256 must be 64 lowercase hex characters", i)
+		}
+	}
 	for i, e := range s.Egress {
 		if !fqdn.MatchString(e.FQDN) {
 			add("egress[%d]: %q is not a fully qualified host name", i, e.FQDN)
@@ -185,24 +324,75 @@ func (s Scenario) Validate() error {
 	return errors.Join(errs...)
 }
 
-// Topology returns the network_topology document stored with the scenario.
+// Topology returns the network_topology document stored with the scenario: hosts as nodes, segments as
+// subnets, and the allowed links between segments. Flag digests are not part of it.
 func (s Scenario) Topology() json.RawMessage {
 	type node struct {
-		Name  string `json:"name"`
-		Kind  string `json:"kind"`
-		Image string `json:"image"`
-		Ports []Port `json:"ports"`
+		Name     string   `json:"name"`
+		Kind     string   `json:"kind"`
+		Image    string   `json:"image"`
+		Networks []string `json:"networks"`
+		Ports    []Port   `json:"ports"`
 	}
 	nodes := make([]node, 0, len(s.Hosts))
 	for _, h := range s.Hosts {
-		nodes = append(nodes, node{Name: h.Name, Kind: h.KindOrDefault(), Image: h.Image, Ports: h.Ports})
+		nodes = append(nodes, node{Name: h.Name, Kind: h.KindOrDefault(), Image: h.Image, Networks: s.HostNetworks(h), Ports: h.Ports})
 	}
-	b, _ := json.Marshal(map[string]any{"nodes": nodes, "links": []any{}, "subnets": []any{}})
+	subnets := s.Networks
+	if len(subnets) == 0 {
+		subnets = []Network{{Name: DefaultNetwork}}
+	}
+	links := s.Links
+	if links == nil {
+		links = []Link{}
+	}
+	b, _ := json.Marshal(map[string]any{
+		"apiVersion": s.APIVersion,
+		"nodes":      nodes,
+		"subnets":    subnets,
+		"links":      links,
+		"attacker":   map[string]any{"networks": s.AttackerNetworks()},
+	})
 	return b
 }
 
-// Parse decodes and validates one scenario document.
+// NetworkNames are the names of the scenario's segments, DefaultNetwork when none are declared.
+func (s Scenario) NetworkNames() []string {
+	if len(s.Networks) == 0 {
+		return []string{DefaultNetwork}
+	}
+	names := make([]string, 0, len(s.Networks))
+	for _, n := range s.Networks {
+		names = append(names, n.Name)
+	}
+	return names
+}
+
+// HostNetworks are the segments host h sits on.
+func (s Scenario) HostNetworks(h Host) []string {
+	if len(s.Networks) == 0 || len(h.Networks) == 0 {
+		return []string{DefaultNetwork}
+	}
+	return h.Networks
+}
+
+// AttackerNetworks are the segments the attacker box sits on: every segment unless the scenario says.
+func (s Scenario) AttackerNetworks() []string {
+	if s.Attacker == nil || len(s.Attacker.Networks) == 0 {
+		return s.NetworkNames()
+	}
+	return s.Attacker.Networks
+}
+
+// Parse decodes and validates one scenario document (YAML or JSON).
 func Parse(data []byte) (Scenario, error) {
+	doc, err := yaml.YAMLToJSON(data)
+	if err != nil {
+		return Scenario{}, err
+	}
+	if err := validateSchema(doc); err != nil {
+		return Scenario{}, err
+	}
 	var s Scenario
 	if err := yaml.UnmarshalStrict(data, &s); err != nil {
 		return Scenario{}, err
