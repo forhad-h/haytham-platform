@@ -108,13 +108,18 @@ func BuildNetworkPolicies(t Target, sc scenario.Scenario) []*networkingv1.Networ
 	}
 	both := []networkingv1.PolicyType{networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress}
 	samePods := []networkingv1.NetworkPolicyPeer{{PodSelector: &metav1.LabelSelector{}}}
+	// The emulation server (Caldera) is left out of the range-wide allow, so only its agent hosts
+	// reach it (caldera.go); the attacker box and other hosts cannot.
+	notEmulation := metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
+		Key: LabelRole, Operator: metav1.LabelSelectorOpNotIn, Values: []string{RoleEmulation},
+	}}}
 	udp, tcp := corev1.ProtocolUDP, corev1.ProtocolTCP
 	dnsPort := intstr.FromInt32(53)
 
 	sameNamespace := &networkingv1.NetworkPolicy{
 		ObjectMeta: meta(PolicySameNamespace),
 		Spec: networkingv1.NetworkPolicySpec{
-			PodSelector: metav1.LabelSelector{},
+			PodSelector: notEmulation,
 			PolicyTypes: both,
 			Ingress:     []networkingv1.NetworkPolicyIngressRule{{From: samePods}},
 			Egress:      []networkingv1.NetworkPolicyEgressRule{{To: samePods}},

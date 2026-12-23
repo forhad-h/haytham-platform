@@ -58,7 +58,10 @@ func toPorts(protocol string, ports ...int32) []any {
 //   - allow-egress-fqdn: the scenario's allowed internet destinations, by name.
 func BuildCiliumPolicies(t Target, sc scenario.Scenario, gw Gateway) []*unstructured.Unstructured {
 	all := map[string]any{}
-	sameNS := []any{map[string]any{}} // an empty selector matches the policy's own namespace
+	// The emulation server (Caldera) is left out of the range-wide allow; its agent hosts reach it
+	// through its own policies (caldera.go), and nothing else does.
+	notEmulation := map[string]any{"matchExpressions": []any{map[string]any{"key": LabelRole, "operator": "NotIn", "values": []any{RoleEmulation}}}}
+	sameNS := []any{notEmulation} // same namespace, minus the emulation server
 	var out []*unstructured.Unstructured
 	if segmented(sc) {
 		// Any policy that selects an endpoint turns on default deny for it, so pods on no segment
@@ -66,7 +69,7 @@ func BuildCiliumPolicies(t Target, sc scenario.Scenario, gw Gateway) []*unstruct
 		out = append(out, buildSegmentCiliumPolicies(t, sc)...)
 	} else {
 		out = append(out, ciliumPolicy(t, sc, PolicySameNamespace, map[string]any{
-			"endpointSelector": all,
+			"endpointSelector": notEmulation,
 			"ingress":          []any{map[string]any{"fromEndpoints": sameNS}},
 			"egress":           []any{map[string]any{"toEndpoints": sameNS}},
 		}))

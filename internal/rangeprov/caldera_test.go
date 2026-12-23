@@ -85,3 +85,26 @@ func TestCalderaCiliumPolicies(t *testing.T) {
 		t.Errorf("egress selector = %v", exprs)
 	}
 }
+
+func TestCalderaExcludedFromRangeWideAllow(t *testing.T) {
+	t.Run("kubernetes", func(t *testing.T) {
+		for _, np := range BuildNetworkPolicies(Target{RunID: uuid.New(), TeamID: uuid.New()}, emulatedScenario()) {
+			if np.Name == PolicySameNamespace {
+				exprs := np.Spec.PodSelector.MatchExpressions
+				if len(exprs) != 1 || exprs[0].Key != LabelRole || exprs[0].Operator != "NotIn" || exprs[0].Values[0] != RoleEmulation {
+					t.Errorf("same-namespace policy still covers the caldera pod: %+v", np.Spec.PodSelector)
+				}
+			}
+		}
+	})
+	t.Run("cilium", func(t *testing.T) {
+		for _, cnp := range BuildCiliumPolicies(Target{RunID: uuid.New(), TeamID: uuid.New()}, emulatedScenario(), DefaultGateway()) {
+			if cnp.GetName() == PolicySameNamespace {
+				sel, _, _ := unstructured.NestedMap(cnp.Object, "spec", "endpointSelector")
+				if _, ok := sel["matchExpressions"]; !ok {
+					t.Errorf("cilium same-namespace still selects all endpoints: %v", sel)
+				}
+			}
+		}
+	})
+}
