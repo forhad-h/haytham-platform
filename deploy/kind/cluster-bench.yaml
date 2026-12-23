@@ -1,0 +1,11 @@
+# Three-node kind cluster for the scale benchmark (Plan 13): one control plane and two workers, Cilium
+# as the CNI like the dev cluster. `make kind-bench-up`, then `make bench`.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: haytham-bench
+networking:
+  disableDefaultCNI: true
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

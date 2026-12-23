@@ -1,0 +1,48 @@
+# Scale benchmark scenario (Plan 13): five tiny web hosts per range, so 50 hosts fit a laptop or CI kind
+# cluster. Not in the catalog; used by `haytham-orchestrator bench`.
+apiVersion: haytham.dev/v1
+slug: bench-tiny
+name: Benchmark (five tiny web hosts)
+difficulty: beginner
+category: ctf
+durationMinutes: 30
+objectives:
+  - id: none
+    description: Benchmark only.
+    points: 0
+hosts:
+  - name: web-1
+    image: docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+    ports:
+      - name: http
+        port: 8080
+    readinessPath: /
+    resources: {cpuRequest: 5m, cpuLimit: 100m, memoryRequest: 8Mi, memoryLimit: 32Mi}
+  - name: web-2
+    image: docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+    ports:
+      - name: http
+        port: 8080
+    readinessPath: /
+    resources: {cpuRequest: 5m, cpuLimit: 100m, memoryRequest: 8Mi, memoryLimit: 32Mi}
+  - name: web-3
+    image: docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+    ports:
+      - name: http
+        port: 8080
+    readinessPath: /
+    resources: {cpuRequest: 5m, cpuLimit: 100m, memoryRequest: 8Mi, memoryLimit: 32Mi}
+  - name: web-4
+    image: docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+    ports:
+      - name: http
+        port: 8080
+    readinessPath: /
+    resources: {cpuRequest: 5m, cpuLimit: 100m, memoryRequest: 8Mi, memoryLimit: 32Mi}
+  - name: web-5
+    image: docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+    ports:
+      - name: http
+        port: 8080
+    readinessPath: /
+    resources: {cpuRequest: 5m, cpuLimit: 100m, memoryRequest: 8Mi, memoryLimit: 32Mi}

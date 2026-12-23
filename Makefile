@@ -42,6 +42,18 @@ fmt: ## Format Go code
 tidy: ## Tidy Go modules
 	go mod tidy
 
+BENCH_HOSTS ?= 50
+
+.PHONY: kind-bench-up
+kind-bench-up: ## Create the 3-node benchmark kind cluster with Cilium
+	kind create cluster --config deploy/kind/cluster-bench.yaml
+	$(MAKE) cilium-install
+
+.PHONY: bench
+bench: build ## Time BENCH_HOSTS hosts to ready on the current cluster (cold), then again with images cached
+	$(BIN_DIR)/haytham-orchestrator bench --hosts $(BENCH_HOSTS) --policy-engine cilium --json bench-cold.json
+	$(BIN_DIR)/haytham-orchestrator bench --hosts $(BENCH_HOSTS) --policy-engine cilium --prepull --json bench-warm.json
+
 TRAFFIC_IMAGE ?= haytham-traffic:dev
 
 .PHONY: traffic-image

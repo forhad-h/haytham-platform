@@ -36,7 +36,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 10 | Multi-host topologies (Juice Shop + API + DB) | 2 | done |
 | 11 | Routed segments: VyOS / Open vSwitch | 2 | planned |
 | 12 | Background traffic generator | 2 | done |
-| 13 | Fast cold start and scale benchmark | 2 | planned |
+| 13 | Fast cold start and scale benchmark | 2 | 13a done (warm pools: 13b) |
 | 14 | Platform observability | x | planned |
 | 15 | Caldera adversary emulation | 3 | planned |
 | 16 | Atomic Red Team and technique selection | 3 | planned |
@@ -298,6 +298,10 @@ command that reports time-to-ready for N hosts.
 
 **Acceptance.** 50 hosts ready in under 10 minutes on a 3-node kind cluster; cloud target of 200 hosts in under
 10 minutes documented with the measured number.
+
+**Built (13a).** Parallel host creation and a faster API client, the image pre-pull DaemonSet (`--prepull`),
+`haytham-orchestrator bench`, `deploy/kind/cluster-bench.yaml` and the "Scale benchmark" CI job; numbers in
+[docs/scale.md](../docs/scale.md). **13b:** warm pools of idle hosts.
 
 ### Plan 14 — Platform observability (cross-cutting)
 
