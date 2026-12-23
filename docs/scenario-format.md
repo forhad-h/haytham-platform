@@ -42,6 +42,7 @@ durationMinutes: 90
 objectives:
   - {id: dump-db, description: Read the orders table, points: 100}
 networks:
+  - {name: internet, cidr: 10.10.0.0/24}
   - {name: dmz, cidr: 10.10.1.0/24}
   - {name: app, cidr: 10.10.2.0/24}
   - {name: data, cidr: 10.10.3.0/24}
@@ -50,10 +51,11 @@ hosts:
   - {name: api, image: example/api, networks: [app], ports: [{name: http, port: 8080}]}
   - {name: db, image: postgres:16, networks: [data], ports: [{name: pg, port: 5432}]}
 links:
+  - {from: internet, to: dmz, ports: [3000]}
   - {from: dmz, to: app, ports: [8080]}
   - {from: app, to: data, ports: [5432]}
 attacker:
-  networks: [dmz]
+  networks: [internet]   # a link admits every pod on its source segment, so keep the attacker out of the DMZ
 flags:
   - {id: orders, objective: dump-db, host: db, sha256: <haytham scenario hash-flag 'FLAG{...}'>}
 ```
