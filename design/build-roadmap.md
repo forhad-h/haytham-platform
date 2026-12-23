@@ -33,7 +33,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 07 | In-browser terminal (xterm.js) | 1 | done |
 | 08 | KubeVirt VM hosts and noVNC console | 1 | done |
 | 09 | Scenario format v1 and OCI packaging | 2 | done |
-| 10 | Multi-host topologies (Juice Shop + API + DB) | 2 | planned |
+| 10 | Multi-host topologies (Juice Shop + API + DB) | 2 | done |
 | 11 | Routed segments: VyOS / Open vSwitch | 2 | planned |
 | 12 | Background traffic generator | 2 | planned |
 | 13 | Fast cold start and scale benchmark | 2 | planned |
@@ -262,6 +262,14 @@ membership, links between segments, attacker placement and SHA-256 flags), `cmd/
 labelled pod groups with policy between segments (DMZ → app → data).
 
 **Acceptance.** e2e confirms the allowed paths work and the forbidden ones are blocked.
+
+**Built.** `scenarios/juice-shop-segments` (Juice Shop in `dmz`, VAmPI in `app`, PostgreSQL in `data`,
+attacker box in an `internet` segment linked to the shop's web port only; a link admits every pod on its
+source segment, so an attacker inside the DMZ would skip the pivot). Pods get a `segment.haytham.io/<net>` label per segment; `segment-<net>` and
+`link-<from>-to-<to>-{egress,ingress}` policies replace `allow-same-namespace` for segmented scenarios, for
+both policy engines. `scripts/e2e-segments.sh` (CI, Cilium engine) probes every segment pair and the
+attacker box. Departure: VAmPI stands in for Damn Vulnerable RESTaurant, which publishes no container image;
+swapping it in later only changes the scenario file.
 
 ### Plan 11 — Routed segments: VyOS / Open vSwitch
 

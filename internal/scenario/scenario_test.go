@@ -168,6 +168,7 @@ func TestSegmentedRejects(t *testing.T) {
 		"unknown link target":  {"{from: app, to: data, ports: [5432]}", "{from: app, to: vault, ports: [5432]}"},
 		"self link":            {"{from: app, to: data, ports: [5432]}", "{from: app, to: app, ports: [5432]}"},
 		"link without ports":   {"{from: app, to: data, ports: [5432]}", "{from: app, to: data, ports: []}"},
+		"duplicate link":       {"{from: app, to: data, ports: [5432]}", "{from: dmz, to: app, ports: [9090]}"},
 		"overlapping cidr":     {"cidr: 10.10.2.0/24", "cidr: 10.10.0.0/16"},
 		"host bits in cidr":    {"cidr: 10.10.2.0/24", "cidr: 10.10.2.7/24"},
 		"bad cidr":             {"cidr: 10.10.2.0/24", "cidr: 10.10.2.0/33"},
