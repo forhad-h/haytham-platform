@@ -207,13 +207,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		jar, _ := cookiejar.New(nil)
 		client := &http.Client{
 			Jar: jar, Timeout: 15 * time.Second, Transport: a.Transport,
-			// Follow redirects within the target only.
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) >= 5 || req.URL.Host != a.base.Host {
-					return http.ErrUseLastResponse
-				}
-				return nil
-			},
+			// One action is one request: redirects are not followed, so the target sees exactly the
+			// configured rate (cookies from a redirecting response are still kept).
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}
 		rng := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), uint64(i)))
 		wg.Go(func() { a.user(ctx, i, client, rng) })

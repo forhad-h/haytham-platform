@@ -33,6 +33,7 @@ func (r *recorder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case "/login":
 		if req.Method == http.MethodPost && req.FormValue("username") == "alice" {
 			http.SetCookie(w, &http.Cookie{Name: "session", Value: "s1", Path: "/"})
+			http.Redirect(w, req, "/account", http.StatusFound)
 		}
 	case "/upload":
 		if f, _, err := req.FormFile("file"); err == nil {
@@ -90,6 +91,7 @@ func TestRateAndActions(t *testing.T) {
 	}
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
+	// Redirects are not followed, so the server saw exactly what the agent counted.
 	if rec.agents != total {
 		t.Errorf("%d of %d requests carried the agent's user agent", rec.agents, total)
 	}
