@@ -5,72 +5,161 @@
   "description": "One range exercise: the hosts to run, the network segments they sit on, the traffic allowed between segments, and what trainees must achieve. Written as scenarios/<slug>/scenario.yaml.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["apiVersion", "slug", "name", "difficulty", "category", "durationMinutes", "objectives", "hosts"],
+  "required": [
+    "apiVersion",
+    "slug",
+    "name",
+    "difficulty",
+    "category",
+    "durationMinutes",
+    "objectives",
+    "hosts"
+  ],
   "properties": {
-    "apiVersion": { "const": "haytham.dev/v1", "description": "Scenario format version." },
-    "slug": { "$ref": "#/$defs/dnsLabel", "description": "Stable key; must equal the scenario's directory name." },
-    "name": { "type": "string", "minLength": 1 },
-    "description": { "type": "string" },
-    "difficulty": { "enum": ["beginner", "intermediate", "advanced", "expert"] },
-    "category": { "enum": ["red-team", "blue-team", "purple-team", "ctf"] },
-    "durationMinutes": { "type": "integer", "minimum": 1 },
+    "apiVersion": {
+      "const": "haytham.dev/v1",
+      "description": "Scenario format version."
+    },
+    "slug": {
+      "$ref": "#/$defs/dnsLabel",
+      "description": "Stable key; must equal the scenario's directory name."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "difficulty": {
+      "enum": [
+        "beginner",
+        "intermediate",
+        "advanced",
+        "expert"
+      ]
+    },
+    "category": {
+      "enum": [
+        "red-team",
+        "blue-team",
+        "purple-team",
+        "ctf"
+      ]
+    },
+    "durationMinutes": {
+      "type": "integer",
+      "minimum": 1
+    },
     "mitreTechniques": {
       "type": "array",
-      "items": { "type": "string", "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$" }
+      "items": {
+        "type": "string",
+        "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+      }
     },
     "objectives": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/objective" }
+      "items": {
+        "$ref": "#/$defs/objective"
+      }
     },
     "networks": {
       "type": "array",
       "description": "Network segments. When none are declared every host sits on one implicit segment named default.",
-      "items": { "$ref": "#/$defs/network" }
+      "items": {
+        "$ref": "#/$defs/network"
+      }
     },
     "hosts": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/host" }
+      "items": {
+        "$ref": "#/$defs/host"
+      }
     },
     "links": {
       "type": "array",
       "description": "Traffic allowed from one segment to another. Hosts on the same segment always reach each other; everything else between segments is blocked.",
-      "items": { "$ref": "#/$defs/link" }
+      "items": {
+        "$ref": "#/$defs/link"
+      }
     },
-    "attacker": { "$ref": "#/$defs/attacker" },
+    "attacker": {
+      "$ref": "#/$defs/attacker"
+    },
     "flags": {
       "type": "array",
       "description": "Secrets planted in the range. Only their SHA-256 digests are stored.",
-      "items": { "$ref": "#/$defs/flag" }
+      "items": {
+        "$ref": "#/$defs/flag"
+      }
     },
     "egress": {
       "type": "array",
       "description": "Internet destinations the range may reach, by name. Needs the Cilium policy engine.",
-      "items": { "$ref": "#/$defs/egress" }
+      "items": {
+        "$ref": "#/$defs/egress"
+      }
+    },
+    "traffic": {
+      "type": "array",
+      "description": "Background users that generate realistic traffic against a host (Plan 12).",
+      "items": {
+        "$ref": "#/$defs/traffic"
+      }
     }
   },
   "$defs": {
-    "dnsLabel": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" },
-    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-    "quantity": { "type": "string", "pattern": "^[0-9.]+([eE][-+]?[0-9]+)?(m|k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei)?$" },
+    "dnsLabel": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "quantity": {
+      "type": "string",
+      "pattern": "^[0-9.]+([eE][-+]?[0-9]+)?(m|k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei)?$"
+    },
     "objective": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "description", "points"],
+      "required": [
+        "id",
+        "description",
+        "points"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/dnsLabel" },
-        "description": { "type": "string", "minLength": 1 },
-        "points": { "type": "integer", "minimum": 0 }
+        "id": {
+          "$ref": "#/$defs/dnsLabel"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "points": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "network": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "properties": {
-        "name": { "$ref": "#/$defs/dnsLabel" },
-        "description": { "type": "string" },
+        "name": {
+          "$ref": "#/$defs/dnsLabel"
+        },
+        "description": {
+          "type": "string"
+        },
         "cidr": {
           "type": "string",
           "description": "IPv4 subnet for the segment. Informational for container hosts; routed segments (Plan 11) assign addresses from it.",
@@ -81,16 +170,36 @@
     "host": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "image", "ports"],
+      "required": [
+        "name",
+        "image",
+        "ports"
+      ],
       "properties": {
-        "name": { "$ref": "#/$defs/dnsLabel", "not": { "const": "attacker" } },
-        "kind": { "enum": ["container", "vm"], "default": "container" },
-        "image": { "type": "string", "minLength": 1 },
+        "name": {
+          "$ref": "#/$defs/dnsLabel",
+          "not": {
+            "const": "attacker"
+          }
+        },
+        "kind": {
+          "enum": [
+            "container",
+            "vm"
+          ],
+          "default": "container"
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1
+        },
         "networks": {
           "type": "array",
           "description": "Segments the host sits on. Required when networks are declared.",
           "minItems": 1,
-          "items": { "$ref": "#/$defs/dnsLabel" }
+          "items": {
+            "$ref": "#/$defs/dnsLabel"
+          }
         },
         "ports": {
           "type": "array",
@@ -98,11 +207,21 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "port"],
+            "required": [
+              "name",
+              "port"
+            ],
             "properties": {
-              "name": { "$ref": "#/$defs/dnsLabel", "maxLength": 15 },
-              "port": { "$ref": "#/$defs/port" },
-              "expose": { "type": "boolean" }
+              "name": {
+                "$ref": "#/$defs/dnsLabel",
+                "maxLength": 15
+              },
+              "port": {
+                "$ref": "#/$defs/port"
+              },
+              "expose": {
+                "type": "boolean"
+              }
             }
           }
         },
@@ -111,10 +230,18 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "value"],
+            "required": [
+              "name",
+              "value"
+            ],
             "properties": {
-              "name": { "type": "string", "minLength": 1 },
-              "value": { "type": "string" }
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "string"
+              }
             }
           }
         },
@@ -122,24 +249,51 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "cpuRequest": { "$ref": "#/$defs/quantity" },
-            "cpuLimit": { "$ref": "#/$defs/quantity" },
-            "memoryRequest": { "$ref": "#/$defs/quantity" },
-            "memoryLimit": { "$ref": "#/$defs/quantity" }
+            "cpuRequest": {
+              "$ref": "#/$defs/quantity"
+            },
+            "cpuLimit": {
+              "$ref": "#/$defs/quantity"
+            },
+            "memoryRequest": {
+              "$ref": "#/$defs/quantity"
+            },
+            "memoryLimit": {
+              "$ref": "#/$defs/quantity"
+            }
           }
         },
-        "readinessPath": { "type": "string", "pattern": "^/" }
+        "readinessPath": {
+          "type": "string",
+          "pattern": "^/"
+        }
       }
     },
     "link": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["from", "to", "ports"],
+      "required": [
+        "from",
+        "to",
+        "ports"
+      ],
       "properties": {
-        "from": { "$ref": "#/$defs/dnsLabel" },
-        "to": { "$ref": "#/$defs/dnsLabel" },
-        "ports": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/port" } },
-        "description": { "type": "string" }
+        "from": {
+          "$ref": "#/$defs/dnsLabel"
+        },
+        "to": {
+          "$ref": "#/$defs/dnsLabel"
+        },
+        "ports": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/port"
+          }
+        },
+        "description": {
+          "type": "string"
+        }
       }
     },
     "attacker": {
@@ -150,29 +304,262 @@
           "type": "array",
           "description": "Segments the attacker box sits on. Default: every segment.",
           "minItems": 1,
-          "items": { "$ref": "#/$defs/dnsLabel" }
+          "items": {
+            "$ref": "#/$defs/dnsLabel"
+          }
         }
       }
     },
     "flag": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "objective", "sha256"],
+      "required": [
+        "id",
+        "objective",
+        "sha256"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/dnsLabel" },
-        "objective": { "$ref": "#/$defs/dnsLabel", "description": "Objective the flag proves." },
-        "host": { "$ref": "#/$defs/dnsLabel", "description": "Host the flag is planted on." },
-        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Hex SHA-256 of the flag text (haytham scenario hash-flag)." }
+        "id": {
+          "$ref": "#/$defs/dnsLabel"
+        },
+        "objective": {
+          "$ref": "#/$defs/dnsLabel",
+          "description": "Objective the flag proves."
+        },
+        "host": {
+          "$ref": "#/$defs/dnsLabel",
+          "description": "Host the flag is planted on."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Hex SHA-256 of the flag text (haytham scenario hash-flag)."
+        }
       }
     },
     "egress": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["fqdn", "ports"],
+      "required": [
+        "fqdn",
+        "ports"
+      ],
       "properties": {
-        "fqdn": { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" },
-        "ports": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/port" } }
+        "fqdn": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+        },
+        "ports": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/port"
+          }
+        }
       }
+    },
+    "traffic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "target",
+        "actions"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/dnsLabel",
+          "maxLength": 40
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "host",
+            "port"
+          ],
+          "properties": {
+            "host": {
+              "$ref": "#/$defs/dnsLabel"
+            },
+            "port": {
+              "$ref": "#/$defs/port"
+            },
+            "scheme": {
+              "enum": [
+                "http",
+                "https"
+              ],
+              "default": "http"
+            }
+          }
+        },
+        "users": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 1
+        },
+        "ratePerMinute": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6000,
+          "default": 30,
+          "description": "Requests per minute across all users."
+        },
+        "networks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/dnsLabel"
+          },
+          "description": "Segments the generator sits on. Default: the target host's segments."
+        },
+        "actions": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "browse": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "paths"
+              ],
+              "properties": {
+                "paths": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/path"
+                  }
+                }
+              }
+            },
+            "search": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "param",
+                "terms"
+              ],
+              "properties": {
+                "path": {
+                  "$ref": "#/$defs/path"
+                },
+                "param": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "terms": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "login": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "fields"
+              ],
+              "properties": {
+                "path": {
+                  "$ref": "#/$defs/path"
+                },
+                "fields": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "upload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "field"
+              ],
+              "properties": {
+                "path": {
+                  "$ref": "#/$defs/path"
+                },
+                "field": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "fields": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "transitions": {
+          "type": "object",
+          "description": "Markov chain: for each action, the weight of each next action. Default: every action equally likely.",
+          "propertyNames": {
+            "enum": [
+              "browse",
+              "search",
+              "login",
+              "upload"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "enum": [
+                "browse",
+                "search",
+                "login",
+                "upload"
+              ]
+            },
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "network": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Simulated client network conditions, applied by the generator to its own requests.",
+          "properties": {
+            "latencyMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "jitterMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "lossPercent": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        }
+      }
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^/"
     }
   }
 }

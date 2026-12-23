@@ -1,0 +1,17 @@
+# syntax=docker/dockerfile:1
+# Background traffic agent that runs inside ranges (Plan 12).
+FROM golang:1.26 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+ARG VERSION=dev
+ARG COMMIT=none
+RUN CGO_ENABLED=0 go build -trimpath \
+      -ldflags "-s -w -X github.com/forhad-h/haytham-platform/internal/version.Version=${VERSION} -X github.com/forhad-h/haytham-platform/internal/version.Commit=${COMMIT}" \
+      -o /out/haytham-traffic ./cmd/haytham-traffic
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/haytham-traffic /haytham-traffic
+USER nonroot:nonroot
+ENTRYPOINT ["/haytham-traffic"]

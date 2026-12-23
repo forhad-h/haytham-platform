@@ -31,6 +31,8 @@ type Provisioner struct {
 	Dynamic  dynamic.Interface
 	// AttackerImage, when set, adds an attacker box to every range for the in-browser terminal.
 	AttackerImage string
+	// TrafficImage runs scenarios' background traffic profiles; empty skips them.
+	TrafficImage string
 }
 
 // New returns a Provisioner that polls every two seconds and creates no gateway routes.
@@ -80,6 +82,19 @@ func (p *Provisioner) Provision(ctx context.Context, t Target, sc scenario.Scena
 		if _, err := cs.AppsV1().Deployments(ns).Create(ctx, BuildAttacker(t, sc, p.AttackerImage), metav1.CreateOptions{}); ignoreExists(err) != nil {
 			return ns, fmt.Errorf("create attacker box: %w", err)
 		}
+	}
+	if p.TrafficImage != "" {
+		for _, g := range sc.Traffic {
+			dep, err := BuildTrafficGenerator(t, sc, g, p.TrafficImage)
+			if err != nil {
+				return ns, err
+			}
+			if _, err := cs.AppsV1().Deployments(ns).Create(ctx, dep, metav1.CreateOptions{}); ignoreExists(err) != nil {
+				return ns, fmt.Errorf("create traffic generator %s: %w", g.Name, err)
+			}
+		}
+	} else if len(sc.Traffic) > 0 {
+		p.Log.Warn("scenario has traffic profiles but no traffic image is set; skipping them", "scenario", sc.Slug)
 	}
 	if ing := p.Gateway.BuildIngress(t, sc); ing != nil {
 		if _, err := cs.NetworkingV1().Ingresses(ns).Create(ctx, ing, metav1.CreateOptions{}); ignoreExists(err) != nil {

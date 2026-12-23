@@ -25,6 +25,7 @@ A scenario is a directory `scenarios/<slug>/` with a `scenario.yaml` and, option
 | `attacker` | no | `{networks}`: segments the attacker box sits on (default: all) |
 | `flags` | no | `{id, objective, host, sha256}`: secrets planted in the range, stored only as SHA-256 digests |
 | `egress` | no | Internet host names the range may reach (Cilium policy engine only) |
+| `traffic` | no | Background users (Plan 12): `{name, target: {host, port}, users, ratePerMinute, actions, transitions, network}` |
 
 Each segment becomes a pod label (`segment.haytham.io/<name>: "true"`) on every host that sits on it, and
 the range's policies (NetworkPolicy or CiliumNetworkPolicy) allow traffic inside each segment and along
@@ -59,6 +60,25 @@ attacker:
 flags:
   - {id: orders, objective: dump-db, host: db, sha256: <haytham scenario hash-flag 'FLAG{...}'>}
 ```
+
+## Background traffic
+
+Each `traffic` entry runs one small generator pod (`traffic-<name>`, image set by the orchestrator's
+`--traffic-image`) that sends `ratePerMinute` requests in total from `users` simulated users, each with its
+own cookies. Users move between `actions` along a Markov chain: `transitions` gives, for each action, the
+weight of each next action (default: all equally likely).
+
+| Action | Request |
+|---|---|
+| `browse: {paths}` | GET one of the paths |
+| `search: {path, param, terms}` | GET `path?param=<term>` |
+| `login: {path, fields}` | POST the fields as a form; the user keeps the cookies it gets |
+| `upload: {path, field, fields}` | POST a small generated text file as multipart `field` |
+
+`network: {latencyMs, jitterMs, lossPercent}` makes the generator delay and drop its own requests.
+Requests carry the User-Agent `haytham-traffic/1 (<name>; user <n>)`. The generator sits on the target
+host's segments unless `networks` says otherwise, counts against the range's quota, pauses with the
+range, and is not waited for when the range starts. `scenarios/dvwa-busy` is an example.
 
 ## Checking a scenario
 

@@ -2,6 +2,7 @@
 package rangeprov
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/forhad-h/haytham-platform/internal/scenario"
+	"github.com/forhad-h/haytham-platform/internal/traffic"
 )
 
 // Labels applied to everything the orchestrator creates.
@@ -289,4 +291,64 @@ func BuildAttacker(t Target, sc scenario.Scenario, image string) *appsv1.Deploym
 			},
 		},
 	}
+}
+
+// LabelRole marks pods that are part of the range but not scenario hosts.
+const LabelRole = "haytham.io/role"
+
+// RoleTraffic is the LabelRole value of background traffic generators.
+const RoleTraffic = "traffic"
+
+// BuildTrafficGenerator runs one traffic profile (Plan 12) as a small Deployment in the range. It counts
+// against the range's quota like any other pod, sits on the profile's segments, and is not a host:
+// nothing routes to it and the range does not wait for it to be ready.
+func BuildTrafficGenerator(t Target, sc scenario.Scenario, g scenario.Traffic, image string) (*appsv1.Deployment, error) {
+	cfg, err := json.Marshal(traffic.ConfigFor(g))
+	if err != nil {
+		return nil, err
+	}
+	name := scenario.TrafficPrefix + g.Name
+	labels := baseLabels(t, sc)
+	labels[LabelHost] = name
+	labels[LabelRole] = RoleTraffic
+	addSegmentLabels(labels, sc, sc.TrafficNetworks(g))
+	selector := map[string]string{LabelRun: t.RunID.String(), LabelHost: name}
+	replicas := int32(1)
+	noToken, noLinks, nonRoot, noEscalation := false, false, true, false
+	uid := int64(65532)
+	grace := int64(2)
+	return &appsv1.Deployment{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: NamespaceFor(t.RunID), Labels: labels},
+		Spec: appsv1.DeploymentSpec{
+			Replicas: &replicas,
+			Selector: &metav1.LabelSelector{MatchLabels: selector},
+			Strategy: appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType},
+			Template: corev1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Labels: labels},
+				Spec: corev1.PodSpec{
+					AutomountServiceAccountToken:  &noToken,
+					EnableServiceLinks:            &noLinks,
+					TerminationGracePeriodSeconds: &grace,
+					SecurityContext: &corev1.PodSecurityContext{
+						RunAsNonRoot:   &nonRoot,
+						RunAsUser:      &uid,
+						SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+					},
+					Containers: []corev1.Container{{
+						Name:  "traffic",
+						Image: image,
+						Env:   []corev1.EnvVar{{Name: traffic.ConfigEnv, Value: string(cfg)}},
+						SecurityContext: &corev1.SecurityContext{
+							AllowPrivilegeEscalation: &noEscalation,
+							Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
+						},
+						Resources: corev1.ResourceRequirements{
+							Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("16Mi")},
+							Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("200m"), corev1.ResourceMemory: resource.MustParse("64Mi")},
+						},
+					}},
+				},
+			},
+		},
+	}, nil
 }

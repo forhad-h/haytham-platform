@@ -1,0 +1,98 @@
+# DVWA plus background users (Plan 12). Same hosts as scenarios/dvwa; the traffic profile keeps about
+# one request per second flowing so attacks have ordinary activity around them. Needs the orchestrator
+# started with --traffic-image.
+apiVersion: haytham.dev/v1
+slug: dvwa-busy
+name: DVWA under everyday traffic
+description: >-
+  The DVWA range with simulated office users browsing, searching, logging in and uploading files in
+  the background. Attack it without standing out, or (blue team) find the attack in the web logs.
+difficulty: beginner
+category: purple-team
+durationMinutes: 120
+mitreTechniques:
+  - T1190      # Exploit Public-Facing Application
+  - T1059.004  # Command and Scripting Interpreter: Unix Shell
+  - T1110      # Brute Force
+objectives:
+  - id: find-the-attacker
+    description: From the web server's access log, tell the attack requests apart from the background users.
+    points: 100
+  - id: sqli-users
+    description: Extract the users table through the SQL injection page.
+    points: 100
+  - id: command-injection
+    description: Run an arbitrary shell command through the command injection page.
+    points: 100
+  - id: brute-force
+    description: Recover a non-admin user's password through the brute force page.
+    points: 50
+hosts:
+  - name: dvwa
+    image: ghcr.io/digininja/dvwa:latest
+    ports:
+      - name: http
+        port: 80
+        expose: true
+    env:
+      - name: DB_SERVER
+        value: dvwa-db
+    readinessPath: /
+    resources:
+      cpuRequest: 100m
+      cpuLimit: 500m
+      memoryRequest: 128Mi
+      memoryLimit: 256Mi
+  - name: dvwa-db
+    image: docker.io/library/mariadb:10.11
+    ports:
+      - name: mysql
+        port: 3306
+    env:
+      - name: MYSQL_ROOT_PASSWORD
+        value: dvwa
+      - name: MYSQL_DATABASE
+        value: dvwa
+      - name: MYSQL_USER
+        value: dvwa
+      - name: MYSQL_PASSWORD
+        value: p@ssw0rd
+    resources:
+      cpuRequest: 100m
+      cpuLimit: "1"
+      memoryRequest: 256Mi
+      memoryLimit: 512Mi
+traffic:
+  - name: office
+    target:
+      host: dvwa
+      port: 80
+    users: 4
+    ratePerMinute: 60
+    actions:
+      browse:
+        paths: [/, /login.php, /about.php, /instructions.php, /dvwa/css/main.css]
+      search:
+        path: /vulnerabilities/sqli/
+        param: id
+        terms: ["1", "2", "3", "4", "5"]
+      login:
+        path: /login.php
+        fields:
+          username: gordonb
+          password: abc123
+          Login: Login
+      upload:
+        path: /vulnerabilities/upload/
+        field: uploaded
+        fields:
+          Upload: Upload
+    transitions:
+      browse: {browse: 4, search: 2, login: 1, upload: 1}
+      search: {browse: 3, search: 2}
+      login: {browse: 3, search: 1}
+      upload: {browse: 1}
+    network:
+      latencyMs: 40
+      jitterMs: 20
+      lossPercent: 2
