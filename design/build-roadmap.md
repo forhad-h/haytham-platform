@@ -481,6 +481,15 @@ course-of-action tools.
 policies for range namespaces (no privileged pods, no host mounts, image allow-list), Falco on the platform
 namespaces, Vault for secrets.
 
+**Built (27a).** The image allow-list is enforced in process (`internal/policy`): the scenario format already
+has no fields for privileged pods or host mounts, so the rule left to guard is container images.
+`--image-allow` (repeatable registry/repository prefixes) rejects a run whose scenario names an image off the
+list before it ever provisions, and the authoring validate endpoint reports allow-list denials plus
+unpinned/`:latest` warnings so authors see them in the editor. CI gains a report-only Trivy filesystem scan
+(vuln, misconfig, secret) that uploads a SARIF report without blocking the merge. See
+[docs/hardening.md](../docs/hardening.md). Still open as 27b (needs a real cluster or a signing/registry
+account): OPA/Gatekeeper admission policies, Sigstore signing, Falco, Vault, and failing CI on HIGH/CRITICAL.
+
 ## Reuse points
 
 | Haytham need | Own minimal version (when) | Can later reuse |

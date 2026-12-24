@@ -209,11 +209,20 @@ export interface Coverage {
   executed: number;
 }
 
+export interface PolicyFinding {
+  host: string;
+  image: string;
+  rule: string;
+  message: string;
+  severity: "deny" | "warn";
+}
+
 export interface ScenarioValidation {
   valid: boolean;
   error?: string;
   yaml?: string;
   slug?: string;
+  policy?: PolicyFinding[];
 }
 
 export interface SessionSummary {

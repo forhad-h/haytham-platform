@@ -160,6 +160,15 @@ export function ScenarioEditor() {
         <CardContent className="space-y-2">
           {validating && <p className="text-sm text-muted-foreground">Validating…</p>}
           {result?.valid && <p className="text-sm text-[var(--text-success,inherit)]">✓ Valid scenario.</p>}
+          {result?.policy && result.policy.length > 0 && (
+            <ul className="space-y-1 text-xs">
+              {result.policy.map((p, i) => (
+                <li key={i} className={p.severity === "deny" ? "text-destructive" : "text-[var(--text-warning,#d97706)]"}>
+                  {p.severity === "deny" ? "✕" : "⚠"} {p.host} ({p.image}): {p.message}
+                </li>
+              ))}
+            </ul>
+          )}
           {result && !result.valid && result.error && (
             <pre className="max-h-48 overflow-auto rounded-md bg-muted p-3 text-xs text-destructive">{result.error}</pre>
           )}

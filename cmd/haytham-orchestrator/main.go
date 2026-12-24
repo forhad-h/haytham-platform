@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -30,6 +31,7 @@ import (
 	"github.com/forhad-h/haytham-platform/internal/obs"
 	"github.com/forhad-h/haytham-platform/internal/orchestrator"
 	"github.com/forhad-h/haytham-platform/internal/playbook"
+	"github.com/forhad-h/haytham-platform/internal/policy"
 	"github.com/forhad-h/haytham-platform/internal/rangeprov"
 	"github.com/forhad-h/haytham-platform/internal/runflow"
 	"github.com/forhad-h/haytham-platform/internal/scenario"
@@ -87,6 +89,7 @@ func serve(args []string) error {
 	auditDir := fs.String("audit-dir", envOr("HAYTHAM_AUDIT_DIR", "data/terminal-audit"), "directory for terminal session audit logs")
 	otlpEndpoint := fs.String("otlp-endpoint", envOr("OTEL_EXPORTER_OTLP_ENDPOINT", ""), "OTLP/gRPC collector host:port for platform traces (for example al-Idrisi's Collector); empty keeps metrics on /metrics only")
 	otlpInsecure := fs.Bool("otlp-insecure", envOr("HAYTHAM_OTLP_INSECURE", "") == "true", "send OTLP over plaintext gRPC (dev collectors without TLS)")
+	imageAllow := fs.String("image-allow", os.Getenv("HAYTHAM_IMAGE_ALLOW"), "comma-separated registry/repository prefixes a scenario's images must match (for example ghcr.io/forhad-h/,docker.io/library/); empty allows any registry and only warns on unpinned images")
 	gw := rangeprov.DefaultGateway()
 	fs.StringVar(&gw.Domain, "access-domain", envOr("HAYTHAM_ACCESS_DOMAIN", gw.Domain), "domain for per-run gateway routes (<run>.<domain>); empty disables routes")
 	fs.StringVar(&gw.Scheme, "access-scheme", envOr("HAYTHAM_ACCESS_SCHEME", gw.Scheme), "scheme trainees use to reach the gateway")
@@ -286,7 +289,7 @@ func serve(args []string) error {
 		return fmt.Errorf("active-runs metric: %w", err)
 	}
 
-	apiHandler := api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc, Telemetry: telemetrySvc, Scoring: scoringSvc, Coverage: coverageSvc})
+	apiHandler := api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc, Telemetry: telemetrySvc, Scoring: scoringSvc, Coverage: coverageSvc, ImagePolicy: policy.ImagePolicy{Allow: splitList(*imageAllow)}})
 	// /metrics is scraped directly; every other route is traced and request-metered via OpenTelemetry.
 	top := http.NewServeMux()
 	top.Handle("GET /metrics", obsProvider.MetricsHandler())
@@ -357,4 +360,15 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// splitList parses a comma-separated flag into a trimmed, non-empty list.
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
