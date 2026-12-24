@@ -109,7 +109,7 @@ func (c *HostCollector) Snapshot(ctx context.Context, sink Sink, runID uuid.UUID
 }
 
 // AtomicEvent is the record of an Atomic Red Team-style technique test (Plan 16) having run in a host.
-func AtomicEvent(runID uuid.UUID, host, atomicID, technique string, isAttacker, succeeded bool, exitCode int) Event {
+func AtomicEvent(runID uuid.UUID, host, atomicID, technique string, isAttacker, succeeded, cleanedUp bool, exitCode int) Event {
 	sev := "info"
 	if succeeded {
 		sev = "high"
@@ -117,7 +117,16 @@ func AtomicEvent(runID uuid.UUID, host, atomicID, technique string, isAttacker, 
 	return Event{
 		RunID: runID, SourceType: SourceUserAction, SourceID: host, EventType: TypeAtomicRun,
 		Severity: sev, MitreTechnique: technique, IsAttacker: isAttacker,
-		Payload: payload(map[string]any{"atomic": atomicID, "succeeded": succeeded, "exit_code": exitCode}),
+		Payload: payload(map[string]any{"atomic": atomicID, "succeeded": succeeded, "cleaned_up": cleanedUp, "exit_code": exitCode}),
+	}
+}
+
+// FlagCaptureEvent records a trainee capturing a flag that proves an objective (Plan 20 scoring).
+func FlagCaptureEvent(runID uuid.UUID, objectiveID, flagID string) Event {
+	return Event{
+		RunID: runID, SourceType: SourceUserAction, SourceID: "trainee", EventType: TypeFlagCapture,
+		Severity: "info",
+		Payload:  payload(map[string]any{"objective": objectiveID, "flag": flagID}),
 	}
 }
 

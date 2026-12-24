@@ -33,6 +33,7 @@ import (
 	"github.com/forhad-h/haytham-platform/internal/rangeprov"
 	"github.com/forhad-h/haytham-platform/internal/runflow"
 	"github.com/forhad-h/haytham-platform/internal/scenario"
+	"github.com/forhad-h/haytham-platform/internal/scoring"
 	"github.com/forhad-h/haytham-platform/internal/store"
 	"github.com/forhad-h/haytham-platform/internal/store/postgres"
 	"github.com/forhad-h/haytham-platform/internal/telemetry"
@@ -204,6 +205,17 @@ func serve(args []string) error {
 		eventSink, eventQuerier = mem, mem
 	}
 	telemetrySvc := &api.Telemetry{Sink: eventSink, Querier: eventQuerier, Collector: &telemetry.HostCollector{Exec: exec}}
+	// Real-time scoring (Plan 20): reads events and detections, writes scoring_components and runs.score.
+	var components scoring.ComponentWriter = scoring.NopComponentWriter{}
+	var detections scoring.DetectionReader = scoring.NoDetections{}
+	if pg, ok := st.(*postgres.Store); ok {
+		ss := scoring.NewPostgresStore(pg.Pool())
+		components, detections = ss, ss
+	}
+	scoringSvc := &api.Scoring{
+		Engine: scoring.Default(), Store: st, Events: eventQuerier,
+		Detections: detections, Components: components, Sink: eventSink,
+	}
 	// The dynamic client creates CiliumNetworkPolicies and KubeVirt VMs.
 	if prov.Dynamic, err = dynamic.NewForConfig(kubeCfg); err != nil {
 		return fmt.Errorf("kubernetes dynamic client: %w", err)
@@ -272,7 +284,7 @@ func serve(args []string) error {
 		return fmt.Errorf("active-runs metric: %w", err)
 	}
 
-	apiHandler := api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc, Telemetry: telemetrySvc})
+	apiHandler := api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc, Telemetry: telemetrySvc, Scoring: scoringSvc})
 	// /metrics is scraped directly; every other route is traced and request-metered via OpenTelemetry.
 	top := http.NewServeMux()
 	top.Handle("GET /metrics", obsProvider.MetricsHandler())

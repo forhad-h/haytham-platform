@@ -159,6 +159,35 @@ export interface RangeEvent {
   is_detected: boolean;
 }
 
+export interface ScoreComponent {
+  type: string;
+  description: string;
+  max_points: number;
+  earned_points: number;
+  details?: Record<string, unknown>;
+}
+
+export interface ScoreObjective {
+  id: string;
+  description: string;
+  points: number;
+  completed: boolean;
+}
+
+export interface Score {
+  score: number;
+  components: ScoreComponent[];
+  objectives: ScoreObjective[];
+  flags_total: number;
+}
+
+export interface FlagResult {
+  captured: boolean;
+  objective?: string;
+  already?: boolean;
+  score?: number;
+}
+
 export const apiBase = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/, "");
 
 // Set by the AuthProvider once a user has signed in; requests carry the token as a bearer.
@@ -251,6 +280,12 @@ export const api = {
     request<{ collected: Record<string, number> }>(`/v1/runs/${encodeURIComponent(id)}/collect`, {
       method: "POST",
       body: JSON.stringify({ hosts: hosts ?? [] }),
+    }),
+  score: (id: string) => request<Score>(`/v1/runs/${encodeURIComponent(id)}/score`),
+  submitFlag: (id: string, flag: string) =>
+    request<FlagResult>(`/v1/runs/${encodeURIComponent(id)}/flags`, {
+      method: "POST",
+      body: JSON.stringify({ flag }),
     }),
 };
 

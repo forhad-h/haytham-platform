@@ -164,6 +164,6 @@ func (s *Server) recordEvents(ctx context.Context, events ...telemetry.Event) {
 }
 
 // recordAtomic records an atomic test run as a range event.
-func (s *Server) recordAtomic(ctx context.Context, runID uuid.UUID, host, atomicID, technique string, succeeded bool, exitCode int) {
-	s.recordEvents(ctx, telemetry.AtomicEvent(runID, host, atomicID, technique, isAttackerHost(host), succeeded, exitCode))
+func (s *Server) recordAtomic(ctx context.Context, runID uuid.UUID, host, atomicID, technique string, succeeded, cleanedUp bool, exitCode int) {
+	s.recordEvents(ctx, telemetry.AtomicEvent(runID, host, atomicID, technique, isAttackerHost(host), succeeded, cleanedUp, exitCode))
 }
