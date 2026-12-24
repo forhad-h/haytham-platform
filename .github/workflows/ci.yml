@@ -108,6 +108,8 @@ jobs:
         run: ./scripts/e2e-caldera.sh
       - name: Atomic Red Team e2e
         run: ./scripts/e2e-atomics.sh
+      - name: ATT&CK coverage e2e (planned, executed, Navigator)
+        run: ./scripts/e2e-coverage.sh
       - name: Attack playbook e2e
         run: ./scripts/e2e-playbooks.sh
       - name: Range telemetry e2e (events, attacker tagging)

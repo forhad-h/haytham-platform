@@ -188,6 +188,21 @@ export interface FlagResult {
   score?: number;
 }
 
+export interface CoverageTechnique {
+  id: string;
+  name?: string;
+  tactic?: string;
+  planned: boolean;
+  executed: boolean;
+  count: number;
+}
+
+export interface Coverage {
+  techniques: CoverageTechnique[];
+  planned: number;
+  executed: number;
+}
+
 export const apiBase = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/, "");
 
 // Set by the AuthProvider once a user has signed in; requests carry the token as a bearer.
@@ -287,6 +302,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ flag }),
     }),
+  coverage: (id: string) => request<Coverage>(`/v1/runs/${encodeURIComponent(id)}/coverage`),
+  coverageNavigator: (id: string) =>
+    request<Record<string, unknown>>(`/v1/runs/${encodeURIComponent(id)}/coverage/navigator`),
 };
 
 /** Runs that still hold (or are about to hold) a range. */

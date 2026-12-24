@@ -6,6 +6,7 @@ import { Suspense, useState } from "react";
 
 import { AccessInfo } from "@/components/access-info";
 import { AtomicsPanel } from "@/components/atomics-panel";
+import { CoveragePanel } from "@/components/coverage-panel";
 import { EventsPanel } from "@/components/events-panel";
 import { PlaybooksPanel } from "@/components/playbooks-panel";
 import { RunStatusBadge } from "@/components/run-status";
@@ -96,6 +97,7 @@ function RunDetail() {
       {r.status === "running" && me.role === "instructor" && <AtomicsPanel runId={r.id} />}
       {r.status === "running" && me.role === "instructor" && <PlaybooksPanel runId={r.id} />}
       {r.status === "running" && me.role === "instructor" && <EventsPanel runId={r.id} />}
+      {r.status === "running" && me.role === "instructor" && <CoveragePanel runId={r.id} />}
       {actionError && <p className="text-sm text-destructive">{actionError}</p>}
       {isActive(r) && me.role === "instructor" && (
         <div className="flex gap-2">
