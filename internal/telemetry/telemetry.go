@@ -34,6 +34,7 @@ const (
 	TypeAtomicRun   = "atomic_run"
 	TypePlaybookRun = "playbook_run"
 	TypeEmulation   = "emulation"
+	TypeFlagCapture = "flag_capture"
 )
 
 // Event is one telemetry record from a range (the events row of README section 8). Payload is free-form

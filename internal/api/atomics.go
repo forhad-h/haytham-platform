@@ -107,7 +107,7 @@ func (s *Server) handleRunAtomic(w http.ResponseWriter, r *http.Request, run sto
 		writeError(w, http.StatusBadGateway, "could not run the test on the host: "+err.Error())
 		return
 	}
-	s.recordAtomic(r.Context(), run.ID, res.Host, res.Atomic, res.Technique, res.Succeeded, res.ExitCode)
+	s.recordAtomic(r.Context(), run.ID, res.Host, res.Atomic, res.Technique, res.Succeeded, res.CleanedUp, res.ExitCode)
 	writeJSON(w, http.StatusOK, res)
 }
 

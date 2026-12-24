@@ -28,6 +28,16 @@ objectives:
   - id: brute-force
     description: Recover a non-admin user's password through the brute force page.
     points: 50
+flags:
+  # Flags are stored only as SHA-256 digests; the plaintext a trainee submits is hashed and compared.
+  - id: flag-sqli
+    objective: sqli-users
+    host: dvwa
+    sha256: bb025012751ef7265cf20a841959101661bdede59c15b4ba89e2169f01c4276f  # HAYTHAM{dvwa-sqli-users}
+  - id: flag-cmdi
+    objective: command-injection
+    host: dvwa
+    sha256: 535959986413015561672f6f39597d744b1733828fe4025c4a2ab866b8a91a85  # HAYTHAM{dvwa-cmd-injection}
 hosts:
   - name: dvwa
     image: ghcr.io/digininja/dvwa:latest

@@ -43,7 +43,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 17 | Adversary playbooks and attack chains | 3 | done |
 | 18 | Range telemetry pipeline | 4 | done |
 | 19 | Host and network IDS (Wazuh, Suricata, Sigma) | 4 | planned |
-| 20 | Real-time scoring engine | 4 | planned |
+| 20 | Real-time scoring engine | 4 | done |
 | 21 | ML behavioural anomaly detection | 4 | planned |
 | 22 | Detection review UI and ATT&CK coverage | 4 | planned |
 | 23 | Visual scenario editor and objective wizard | 5 | planned |
@@ -392,6 +392,17 @@ table filled from alerts.
 `runs.score`; objectives and flags; a load test.
 
 **Acceptance.** p95 scoring latency under 500 ms during a 200-host simulated event load.
+
+**Built.** A pure rules engine (`internal/scoring`) over a run's events (Plan 18) and detections, writing
+`scoring_components` and `runs.score` (migration `0005_scoring.sql`): `objective` (captured flags),
+`detection` (true/false positives from the `detections` table), `speed` (early first capture) and
+`cleanup` (atomic tests whose cleanup ran). Flags are SHA-256 digests in `scenario.yaml`; `POST
+/v1/runs/{id}/flags` hashes a submission, records it on the run, emits a `flag_capture` event and
+recomputes; `GET /v1/runs/{id}/score` returns the live score, components and objective completion. A
+Score panel on the run page lets trainees submit flags. `TestScoringLatency` is the load test (p95 well
+under 500 ms at 200 hosts); `scripts/e2e-scoring.sh` captures a flag on `dvwa-busy`. Reference:
+[docs/scoring.md](../docs/scoring.md). The `detection` component scores zero until the Plan 19 IDS fills
+`detections`, with no engine change needed.
 
 ### Plan 21 — ML behavioural anomaly detection
 

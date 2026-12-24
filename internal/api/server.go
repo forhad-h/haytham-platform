@@ -64,6 +64,8 @@ type Options struct {
 	Playbooks *PlaybookService
 	// Telemetry enables the range event pipeline and its endpoints (Plan 18).
 	Telemetry *Telemetry
+	// Scoring enables the real-time scoring engine and its endpoints (Plan 20).
+	Scoring *Scoring
 }
 
 // New builds a Server with all routes registered.
@@ -90,6 +92,7 @@ func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Se
 	s.registerAtomics()
 	s.registerPlaybooks()
 	s.registerEvents()
+	s.registerScoring()
 	s.mux.HandleFunc("GET /v1/teams", s.authenticated(s.handleListTeams))
 	s.mux.HandleFunc("POST /v1/teams", s.instructor(s.handleCreateTeam))
 	s.mux.HandleFunc("GET /v1/teams/{id}", s.authenticated(s.handleGetTeam))

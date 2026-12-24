@@ -113,11 +113,11 @@ func TestTeeFansOut(t *testing.T) {
 
 func TestAtomicEventTagging(t *testing.T) {
 	run := uuid.New()
-	e := AtomicEvent(run, "attacker", "t1082-system-info", "T1082", true, true, 0)
+	e := AtomicEvent(run, "attacker", "t1082-system-info", "T1082", true, true, false, 0)
 	if !e.IsAttacker || e.MitreTechnique != "T1082" || e.EventType != TypeAtomicRun {
 		t.Fatalf("attacker atomic event wrong: %+v", e)
 	}
-	h := AtomicEvent(run, "dvwa", "t1082-system-info", "T1082", false, true, 0)
+	h := AtomicEvent(run, "dvwa", "t1082-system-info", "T1082", false, true, true, 0)
 	if h.IsAttacker {
 		t.Fatal("non-attacker host should not be tagged is_attacker")
 	}
