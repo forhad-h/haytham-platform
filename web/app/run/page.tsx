@@ -10,6 +10,7 @@ import { CoveragePanel } from "@/components/coverage-panel";
 import { EventsPanel } from "@/components/events-panel";
 import { PlaybooksPanel } from "@/components/playbooks-panel";
 import { RunStatusBadge } from "@/components/run-status";
+import { AfterActionReportPanel } from "@/components/after-action-report";
 import { ScorePanel } from "@/components/score-panel";
 import { SessionsPanel } from "@/components/sessions-panel";
 import { Button } from "@/components/ui/button";
@@ -100,6 +101,7 @@ function RunDetail() {
       {r.status === "running" && me.role === "instructor" && <EventsPanel runId={r.id} />}
       {r.status === "running" && me.role === "instructor" && <CoveragePanel runId={r.id} />}
       {me.role === "instructor" && <SessionsPanel runId={r.id} />}
+      {me.role === "instructor" && <AfterActionReportPanel runId={r.id} />}
       {actionError && <p className="text-sm text-destructive">{actionError}</p>}
       {isActive(r) && me.role === "instructor" && (
         <div className="flex gap-2">
