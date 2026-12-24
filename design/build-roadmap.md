@@ -454,10 +454,17 @@ deferred — they need registry credentials and per-user accounts.
 
 ## Phase 6 — Live streaming and replay
 
-### Plan 25 — Session recording, replay and annotations
+### Plan 25 — Session recording, replay and annotations ✅
 
 **Deliverables.** Terminal and console session recording, event timeline replay (ClickHouse or OpenObserve),
 instructor annotations on the timeline.
+
+**Built.** Terminal sessions now record output bytes alongside input and resize (the audit log, capped at 4 MiB
+per session so a runaway process can't fill the disk); console (VNC) stays metadata-only. Instructors replay a
+session in the browser with an xterm player (play/pause, speed, scrubber) and pin notes to timeline offsets.
+`POST /v1/runs/{id}/sessions/{session}/annotations` stores notes in a sidecar log; `GET …/sessions/{session}`
+returns events and annotations together. Web: `SessionsPanel` on the run page plus the `SessionReplay` player.
+See [docs/session-replay.md](../docs/session-replay.md). Live WebRTC view and after-action PDFs stay Plan 26.
 
 ### Plan 26 — Live view and after-action reports
 

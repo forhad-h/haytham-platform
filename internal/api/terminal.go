@@ -143,7 +143,7 @@ func (w *wsWriter) Write(p []byte) (int, error) {
 	if err := w.conn.Write(w.ctx, websocket.MessageBinary, p); err != nil {
 		return 0, err
 	}
-	w.sess.Output(len(p))
+	w.sess.OutputData(p)
 	return len(p), nil
 }
 
@@ -205,6 +205,46 @@ func (s *Server) handleGetSession(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.internalError(w, err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]any{"events": events})
+		notes, nerr := s.opts.Terminal.Audit.Annotations(run.ID, sid)
+		if nerr != nil {
+			s.internalError(w, nerr)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"events": events, "annotations": notes})
+	}
+}
+
+// handleAnnotateSession pins an instructor note to a recorded session's timeline (Plan 25).
+func (s *Server) handleAnnotateSession(w http.ResponseWriter, r *http.Request) {
+	run, ok := s.visibleRun(w, r)
+	if !ok {
+		return
+	}
+	sid, ok := pathUUID(w, r, "session")
+	if !ok {
+		return
+	}
+	if s.opts.Terminal == nil {
+		writeError(w, http.StatusNotFound, "session not found")
+		return
+	}
+	var req struct {
+		AtMs int64  `json:"at_ms"`
+		Text string `json:"text"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil || req.Text == "" {
+		writeError(w, http.StatusBadRequest, `body must be {"at_ms": <offset>, "text": "<note>"}`)
+		return
+	}
+	note, err := s.opts.Terminal.Audit.AddAnnotation(run.ID, sid, terminal.Annotation{
+		AtMs: req.AtMs, Text: req.Text, Author: principalFrom(r.Context()).User.Username,
+	})
+	switch {
+	case errors.Is(err, terminal.ErrNoSession):
+		writeError(w, http.StatusNotFound, "session not found")
+	case err != nil:
+		s.internalError(w, err)
+	default:
+		writeJSON(w, http.StatusCreated, note)
 	}
 }

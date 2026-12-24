@@ -90,6 +90,7 @@ func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Se
 	s.mux.HandleFunc("GET /v1/runs/{id}/hosts/{host}/vnc", s.authenticated(s.handleVNC))
 	s.mux.HandleFunc("GET /v1/runs/{id}/sessions", s.instructor(s.handleListSessions))
 	s.mux.HandleFunc("GET /v1/runs/{id}/sessions/{session}", s.instructor(s.handleGetSession))
+	s.mux.HandleFunc("POST /v1/runs/{id}/sessions/{session}/annotations", s.instructor(s.handleAnnotateSession))
 	s.registerEmulation()
 	s.registerAtomics()
 	s.registerPlaybooks()

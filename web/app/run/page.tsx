@@ -11,6 +11,7 @@ import { EventsPanel } from "@/components/events-panel";
 import { PlaybooksPanel } from "@/components/playbooks-panel";
 import { RunStatusBadge } from "@/components/run-status";
 import { ScorePanel } from "@/components/score-panel";
+import { SessionsPanel } from "@/components/sessions-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, isActive } from "@/lib/api";
@@ -98,6 +99,7 @@ function RunDetail() {
       {r.status === "running" && me.role === "instructor" && <PlaybooksPanel runId={r.id} />}
       {r.status === "running" && me.role === "instructor" && <EventsPanel runId={r.id} />}
       {r.status === "running" && me.role === "instructor" && <CoveragePanel runId={r.id} />}
+      {me.role === "instructor" && <SessionsPanel runId={r.id} />}
       {actionError && <p className="text-sm text-destructive">{actionError}</p>}
       {isActive(r) && me.role === "instructor" && (
         <div className="flex gap-2">
