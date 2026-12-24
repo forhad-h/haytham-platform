@@ -21,6 +21,12 @@ export interface Scenario {
   hosts: string[];
   vm_hosts?: string[];
   networks?: string[];
+  version?: string;
+}
+
+export interface ScenarioDetail extends Scenario {
+  version: string;
+  yaml: string;
 }
 
 export interface AccessPoint {
@@ -268,6 +274,7 @@ export const api = {
   removeMember: (team: string, user: string) =>
     request<void>(`/v1/teams/${encodeURIComponent(team)}/members/${encodeURIComponent(user)}`, { method: "DELETE" }),
   scenarios: () => request<{ scenarios: Scenario[] }>("/v1/scenarios").then((b) => b.scenarios),
+  scenario: (slug: string) => request<ScenarioDetail>(`/v1/scenarios/${encodeURIComponent(slug)}`),
   runs: (teamId?: string) =>
     request<{ runs: Run[] }>("/v1/runs" + (teamId ? `?team_id=${encodeURIComponent(teamId)}` : "")).then((b) => b.runs),
   run: (id: string) => request<Run>(`/v1/runs/${encodeURIComponent(id)}`),

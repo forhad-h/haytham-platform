@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { RefreshCw, Rocket, Trash2 } from "lucide-react";
+import { Download, RefreshCw, Rocket, Trash2 } from "lucide-react";
 
 import { RunStatusBadge } from "@/components/run-status";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +47,22 @@ function InstructorDashboard() {
       setMessage(`Launch failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function exportScenario(slug: string) {
+    setMessage(undefined);
+    try {
+      const detail = await api.scenario(slug);
+      const blob = new Blob([detail.yaml], { type: "application/yaml" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${slug}.yaml`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setMessage(`Export failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
@@ -103,18 +119,27 @@ function InstructorDashboard() {
                   <Badge variant="secondary">{sc.difficulty}</Badge>
                   <Badge variant="secondary">{sc.category}</Badge>
                   <Badge variant="outline">{sc.duration_minutes} min</Badge>
+                  {sc.version && (
+                    <Badge variant="outline" title="Content version">
+                      v:{sc.version.slice(0, 7)}
+                    </Badge>
+                  )}
                 </div>
                 <p className="text-muted-foreground">Hosts: {sc.hosts.join(", ")}</p>
                 {sc.mitre_techniques && sc.mitre_techniques.length > 0 && (
                   <p className="text-muted-foreground">ATT&amp;CK: {sc.mitre_techniques.join(", ")}</p>
                 )}
               </CardContent>
-              <CardFooter>
+              <CardFooter className="gap-2">
                 <Button disabled={!teamValid || busy} onClick={() => launch(sc)}>
                   <Rocket className="h-4 w-4" aria-hidden />
                   Launch
                 </Button>
-                {!teamValid && <span className="ml-3 text-xs text-muted-foreground">Choose a team first</span>}
+                <Button variant="ghost" size="sm" onClick={() => exportScenario(sc.slug)}>
+                  <Download className="h-4 w-4" aria-hidden />
+                  Export
+                </Button>
+                {!teamValid && <span className="ml-1 text-xs text-muted-foreground">Choose a team first</span>}
               </CardFooter>
             </Card>
           ))}
