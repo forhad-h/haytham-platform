@@ -203,6 +203,13 @@ export interface Coverage {
   executed: number;
 }
 
+export interface ScenarioValidation {
+  valid: boolean;
+  error?: string;
+  yaml?: string;
+  slug?: string;
+}
+
 export const apiBase = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/, "");
 
 // Set by the AuthProvider once a user has signed in; requests carry the token as a bearer.
@@ -305,6 +312,8 @@ export const api = {
   coverage: (id: string) => request<Coverage>(`/v1/runs/${encodeURIComponent(id)}/coverage`),
   coverageNavigator: (id: string) =>
     request<Record<string, unknown>>(`/v1/runs/${encodeURIComponent(id)}/coverage/navigator`),
+  validateScenario: (scenario: Record<string, unknown>) =>
+    request<ScenarioValidation>("/v1/scenarios/validate", { method: "POST", body: JSON.stringify(scenario) }),
 };
 
 /** Runs that still hold (or are about to hold) a range. */
