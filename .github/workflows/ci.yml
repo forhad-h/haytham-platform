@@ -328,3 +328,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make image
+
+  supply-chain:
+    name: Supply-chain scan (Trivy, report-only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Report-only for now (Plan 27a): the scan surfaces vulnerable dependencies and misconfigurations
+      # in the PR's Security tab without blocking the merge. Enforcement (fail on HIGH/CRITICAL) and
+      # image signing (Sigstore) land with the rest of Plan 27.
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          scan-type: fs
+          scanners: vuln,misconfig,secret
+          format: sarif
+          output: trivy.sarif
+          severity: HIGH,CRITICAL
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-sarif
+          path: trivy.sarif
+          if-no-files-found: ignore

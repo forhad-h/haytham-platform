@@ -18,6 +18,7 @@ import (
 
 	"github.com/forhad-h/haytham-platform/internal/console"
 	"github.com/forhad-h/haytham-platform/internal/orchestrator"
+	"github.com/forhad-h/haytham-platform/internal/policy"
 	"github.com/forhad-h/haytham-platform/internal/scenario"
 	"github.com/forhad-h/haytham-platform/internal/store"
 	"github.com/forhad-h/haytham-platform/internal/version"
@@ -68,6 +69,9 @@ type Options struct {
 	Scoring *Scoring
 	// Coverage enables ATT&CK coverage reporting and Navigator export (Plan 22).
 	Coverage *Coverage
+	// ImagePolicy is the range image allow-list enforced at run creation (Plan 27). The zero value
+	// allows every registry and only warns on unpinned images.
+	ImagePolicy policy.ImagePolicy
 }
 
 // New builds a Server with all routes registered.
@@ -245,6 +249,16 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 			return
 		} else if err != nil {
 			s.internalError(w, err)
+			return
+		}
+	}
+	// Enforce the range image allow-list before provisioning (Plan 27): a scenario whose images are off
+	// the list never reaches the cluster.
+	if sc, ok := s.findScenario(req.Scenario); ok {
+		if findings := s.opts.ImagePolicy.Evaluate(sc); policy.Denied(findings) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+				"error": "scenario violates the range image policy", "policy": findings,
+			})
 			return
 		}
 	}

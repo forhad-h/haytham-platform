@@ -38,5 +38,10 @@ func (s *Server) handleValidateScenario(w http.ResponseWriter, r *http.Request) 
 		s.internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"valid": true, "yaml": string(canonical), "slug": sc.Slug})
+	// Report image-policy findings (allow-list denials and unpinned-image warnings) so the author sees
+	// them in the editor before a run is ever created (Plan 27).
+	findings := s.opts.ImagePolicy.Evaluate(sc)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"valid": true, "yaml": string(canonical), "slug": sc.Slug, "policy": findings,
+	})
 }
