@@ -42,6 +42,14 @@ ATOMIC=$(api "$API/v1/runs/$RUN/events?type=atomic_run")
 jq . <<<"$ATOMIC"
 jq -e '.events | length == 1 and .[0].is_attacker == true and .[0].mitre_technique == "T1082"' <<<"$ATOMIC" >/dev/null || fail "atomic run event not recorded/tagged"
 
+log "Session recording endpoints answer (Plan 25): list is an array, unknown session annotates 404"
+api "$API/v1/runs/$RUN/sessions" | jq -e '.sessions | type == "array"' >/dev/null || fail "sessions list not an array"
+MISSING=$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid)
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+  "$API/v1/runs/$RUN/sessions/$MISSING/annotations" \
+  -H 'Content-Type: application/json' -d '{"at_ms":0,"text":"nope"}')
+[[ "$CODE" == 404 ]] || fail "annotating an unknown session returned $CODE, want 404"
+
 log "Tearing down"
 api -X DELETE "$API/v1/runs/$RUN" >/dev/null
 for ((i = 0; i < 300; i += 5)); do

@@ -216,6 +216,36 @@ export interface ScenarioValidation {
   slug?: string;
 }
 
+export interface SessionSummary {
+  id: string;
+  user: string;
+  role: string;
+  started_at: string;
+  ended_at?: string;
+  bytes_in: number;
+  bytes_out: number;
+}
+
+export interface SessionEvent {
+  type: "start" | "input" | "output" | "resize" | "end";
+  at: string;
+  data?: string;
+  reason?: string;
+}
+
+export interface SessionAnnotation {
+  id: string;
+  at_ms: number;
+  text: string;
+  author?: string;
+  created_at: string;
+}
+
+export interface SessionRecording {
+  events: SessionEvent[];
+  annotations: SessionAnnotation[];
+}
+
 export const apiBase = (process.env.NEXT_PUBLIC_HAYTHAM_API ?? "").replace(/\/$/, "");
 
 // Set by the AuthProvider once a user has signed in; requests carry the token as a bearer.
@@ -321,6 +351,15 @@ export const api = {
     request<Record<string, unknown>>(`/v1/runs/${encodeURIComponent(id)}/coverage/navigator`),
   validateScenario: (scenario: Record<string, unknown>) =>
     request<ScenarioValidation>("/v1/scenarios/validate", { method: "POST", body: JSON.stringify(scenario) }),
+  sessions: (runId: string) =>
+    request<{ sessions: SessionSummary[] }>(`/v1/runs/${encodeURIComponent(runId)}/sessions`).then((b) => b.sessions),
+  session: (runId: string, sessionId: string) =>
+    request<SessionRecording>(`/v1/runs/${encodeURIComponent(runId)}/sessions/${encodeURIComponent(sessionId)}`),
+  annotateSession: (runId: string, sessionId: string, atMs: number, text: string) =>
+    request<SessionAnnotation>(
+      `/v1/runs/${encodeURIComponent(runId)}/sessions/${encodeURIComponent(sessionId)}/annotations`,
+      { method: "POST", body: JSON.stringify({ at_ms: atMs, text }) },
+    ),
 };
 
 /** Runs that still hold (or are about to hold) a range. */
