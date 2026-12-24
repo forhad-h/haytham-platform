@@ -47,7 +47,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 21 | ML behavioural anomaly detection | 4 | planned |
 | 22 | Detection review UI and ATT&CK coverage | 4 | 22a (coverage) done; 22b (review UI) waits on Plan 19 |
 | 23 | Visual scenario editor and objective wizard | 5 | done |
-| 24 | Scenario versioning, import/export, marketplace | 5 | planned |
+| 24 | Scenario versioning, import/export, marketplace | 5 | 24a (versioning+export) done; 24b (registry, marketplace) needs accounts |
 | 25 | Session recording, replay and annotations | 6 | planned |
 | 26 | Live view and after-action reports | 6 | planned |
 | 27 | Platform hardening and supply chain | x | planned |
@@ -441,6 +441,14 @@ scenario-format-v1 and validates live via `POST /v1/scenarios/validate`, which r
 ### Plan 24 — Scenario versioning, import/export, marketplace
 
 **Deliverables.** Scenario versions, OCI import/export, a public catalogue with browse, rate and share.
+
+**Built (24a — versioning and export).** Each scenario carries a content version (the digest of its
+canonical YAML). `GET /v1/scenarios` includes it; `GET /v1/scenarios/{slug}` returns the full scenario
+with its canonical YAML; `GET /v1/scenarios/{slug}/export` downloads `scenario.yaml`. The dashboard shows
+a version badge and an Export button per scenario. Reference:
+[docs/scenario-catalogue.md](../docs/scenario-catalogue.md). OCI push/pull already exists in the `haytham`
+CLI (Plan 09); runtime registry import/export and the marketplace with browse/rate/share (24b) are
+deferred — they need registry credentials and per-user accounts.
 
 ---
 

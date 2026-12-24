@@ -97,6 +97,7 @@ func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Se
 	s.registerScoring()
 	s.registerCoverage()
 	s.registerAuthoring()
+	s.registerCatalogue()
 	s.mux.HandleFunc("GET /v1/teams", s.authenticated(s.handleListTeams))
 	s.mux.HandleFunc("POST /v1/teams", s.instructor(s.handleCreateTeam))
 	s.mux.HandleFunc("GET /v1/teams/{id}", s.authenticated(s.handleGetTeam))
@@ -170,25 +171,32 @@ type scenarioView struct {
 	Hosts           []string             `json:"hosts"`
 	VMHosts         []string             `json:"vm_hosts"`
 	Networks        []string             `json:"networks"`
+	Version         string               `json:"version"`
+}
+
+// viewOf builds the list view of a scenario, including its content version (Plan 24).
+func viewOf(sc scenario.Scenario) scenarioView {
+	hosts := make([]string, 0, len(sc.Hosts))
+	vms := []string{}
+	for _, h := range sc.Hosts {
+		hosts = append(hosts, h.Name)
+		if h.IsVM() {
+			vms = append(vms, h.Name)
+		}
+	}
+	_, version := canonicalScenario(sc)
+	return scenarioView{
+		Slug: sc.Slug, Name: sc.Name, Description: sc.Description, Difficulty: sc.Difficulty,
+		Category: sc.Category, DurationMinutes: sc.DurationMinutes, MitreTechniques: sc.MitreTechniques,
+		Objectives: sc.Objectives, Hosts: hosts, VMHosts: vms, Networks: sc.NetworkNames(), Version: version,
+	}
 }
 
 func (s *Server) handleScenarios(w http.ResponseWriter, _ *http.Request) {
 	list := s.runs.Scenarios()
 	out := make([]scenarioView, 0, len(list))
 	for _, sc := range list {
-		hosts := make([]string, 0, len(sc.Hosts))
-		vms := []string{}
-		for _, h := range sc.Hosts {
-			hosts = append(hosts, h.Name)
-			if h.IsVM() {
-				vms = append(vms, h.Name)
-			}
-		}
-		out = append(out, scenarioView{
-			Slug: sc.Slug, Name: sc.Name, Description: sc.Description, Difficulty: sc.Difficulty,
-			Category: sc.Category, DurationMinutes: sc.DurationMinutes, MitreTechniques: sc.MitreTechniques,
-			Objectives: sc.Objectives, Hosts: hosts, VMHosts: vms, Networks: sc.NetworkNames(),
-		})
+		out = append(out, viewOf(sc))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"scenarios": out})
 }
