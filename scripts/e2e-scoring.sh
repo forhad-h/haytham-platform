@@ -47,6 +47,13 @@ jq -e '.captured == true and .already == true' <<<"$RES" >/dev/null || fail "res
 log "A flag-capture event was recorded in telemetry"
 api "$API/v1/runs/$RUN/events?type=flag_capture" | jq -e '.events | length >= 1' >/dev/null || fail "no flag-capture event"
 
+log "The after-action report (Plan 26) aggregates the run, its score and a captured flag"
+REPORT=$(api "$API/v1/runs/$RUN/report")
+jq -e '.run.scenario == "dvwa-busy" and (.score.score | type == "number") and (.events.total >= 1)' <<<"$REPORT" >/dev/null \
+  || fail "after-action report missing run/score/events"
+jq -e '.score.objectives[] | select(.id == "sqli-users") | .completed == true' <<<"$REPORT" >/dev/null \
+  || fail "report score does not reflect the captured flag"
+
 log "Tearing down"
 api -X DELETE "$API/v1/runs/$RUN" >/dev/null
 for ((i = 0; i < 300; i += 5)); do

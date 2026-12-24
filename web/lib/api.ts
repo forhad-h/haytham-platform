@@ -209,6 +209,32 @@ export interface Coverage {
   executed: number;
 }
 
+export interface AfterActionReport {
+  run: {
+    scenario: string;
+    name: string;
+    difficulty: string;
+    category: string;
+    status: string;
+    team_id?: string;
+    created_at: string;
+    started_at?: string;
+    ended_at?: string;
+    duration_seconds?: number;
+  };
+  score?: Score;
+  coverage?: Coverage;
+  events?: {
+    total: number;
+    attacker: number;
+    by_type: Record<string, number>;
+    first_at?: string;
+    last_at?: string;
+    truncated: boolean;
+  };
+  sessions?: SessionSummary[];
+}
+
 export interface PolicyFinding {
   host: string;
   image: string;
@@ -360,6 +386,7 @@ export const api = {
     request<Record<string, unknown>>(`/v1/runs/${encodeURIComponent(id)}/coverage/navigator`),
   validateScenario: (scenario: Record<string, unknown>) =>
     request<ScenarioValidation>("/v1/scenarios/validate", { method: "POST", body: JSON.stringify(scenario) }),
+  report: (runId: string) => request<AfterActionReport>(`/v1/runs/${encodeURIComponent(runId)}/report`),
   sessions: (runId: string) =>
     request<{ sessions: SessionSummary[] }>(`/v1/runs/${encodeURIComponent(runId)}/sessions`).then((b) => b.sessions),
   session: (runId: string, sessionId: string) =>

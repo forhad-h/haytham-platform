@@ -471,6 +471,15 @@ See [docs/session-replay.md](../docs/session-replay.md). Live WebRTC view and af
 **Deliverables.** WebRTC live view of trainee sessions; after-action report PDF with charts; whiteboard and
 course-of-action tools.
 
+**Built (26a).** The after-action report: `GET /v1/runs/{id}/report` (instructor) aggregates the run's
+metadata and duration, final score and components, ATT&CK coverage (planned vs executed), an activity
+summary (event counts by type and attacker role, with the activity window), captured flags and the list of
+recorded sessions. Each section is included only when its subsystem is configured, so the report degrades
+gracefully. The dashboard shows an **After-action report** panel on the run page and prints to PDF through the
+browser's own print dialog, so no server-side PDF toolchain is needed. See
+[docs/after-action-report.md](../docs/after-action-report.md). Still open as 26b (needs a browser/media
+stack and live sessions): WebRTC live view and the whiteboard / course-of-action tools.
+
 ---
 
 ## Cross-cutting
