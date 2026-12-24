@@ -222,3 +222,48 @@ func TestRunExpires(t *testing.T) {
 		t.Fatalf("pause err = %v", err)
 	}
 }
+
+func TestProvisionObserverRecordsOutcome(t *testing.T) {
+	ctx := context.Background()
+
+	// Success: the observer fires once with ok=true after the range is ready.
+	f := &fakeRanges{ready: make(chan struct{})}
+	close(f.ready)
+	m, sc := newManager(t, f)
+	var mu sync.Mutex
+	var outcomes []bool
+	m.ProvisionObserver = func() func(ok bool) {
+		return func(ok bool) { mu.Lock(); outcomes = append(outcomes, ok); mu.Unlock() }
+	}
+	run, err := m.Launch(ctx, sc.Slug, uuid.New(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	mu.Lock()
+	got := append([]bool(nil), outcomes...)
+	mu.Unlock()
+	if len(got) != 1 || !got[0] {
+		t.Fatalf("success outcomes = %v, want [true]", got)
+	}
+	_ = run
+
+	// Failure: Provision errors, so the observer fires once with ok=false.
+	ff := &fakeRanges{ready: make(chan struct{}), provisionErr: errors.New("boom")}
+	mf, scf := newManager(t, ff)
+	var fmu sync.Mutex
+	var fout []bool
+	mf.ProvisionObserver = func() func(ok bool) {
+		return func(ok bool) { fmu.Lock(); fout = append(fout, ok); fmu.Unlock() }
+	}
+	if _, err := mf.Launch(ctx, scf.Slug, uuid.New(), 0); err != nil {
+		t.Fatal(err)
+	}
+	mf.Wait()
+	fmu.Lock()
+	gotF := append([]bool(nil), fout...)
+	fmu.Unlock()
+	if len(gotF) != 1 || gotF[0] {
+		t.Fatalf("failure outcomes = %v, want [false]", gotF)
+	}
+}

@@ -17,8 +17,11 @@ collector (below).
 
 HTTP request metrics and spans come from `otelhttp`, which wraps the API handler; `/metrics` itself is
 served outside that wrapper so scrapes are not traced. The `obs` package also provides a
-`haytham_provision_duration` histogram instrument (`Provider.ProvisionTimer`) for the lifecycle to record
-range provisioning time; threading it through the Temporal and in-process paths is a follow-up.
+`haytham_provision_duration` histogram (`Provider.ProvisionTimer`), tagged by `outcome` (ok/error). The
+in-process run lifecycle records it: the orchestrator's Manager calls an optional `ProvisionObserver` at the
+start of each range provisioning and stops the timer when the range is ready or provisioning fails. Threading
+it through the Temporal activity path is a follow-up, so the histogram is populated only when runs live in the
+orchestrator process (no `--temporal-address`).
 
 ## Traces
 
