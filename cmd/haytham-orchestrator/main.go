@@ -252,6 +252,15 @@ func serve(args []string) error {
 		}
 		defer mgr.Close()
 		mgr.Gateway = gw
+		// Time range provisioning into the platform's duration histogram (Plan 14).
+		mgr.ProvisionObserver = func() func(ok bool) {
+			stop, err := obsProvider.ProvisionTimer()
+			if err != nil {
+				log.Warn("provision timer", "err", err)
+				return func(bool) {}
+			}
+			return stop
+		}
 		runs = mgr
 	} else {
 		tc, err := dialTemporal(ctx, *temporalAddr, *temporalNS, log)

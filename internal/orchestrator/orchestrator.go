@@ -74,6 +74,10 @@ type Manager struct {
 	Now          func() time.Time
 	// Gateway turns a running run into the URLs trainees open. Zero means no gateway routes.
 	Gateway rangeprov.Gateway
+	// ProvisionObserver, when set, is called at the start of each range provisioning; the function it
+	// returns is called once with the outcome when provisioning finishes, so platform metrics can time
+	// it (Plan 14's provisioning-duration histogram). Nil disables timing.
+	ProvisionObserver func() func(ok bool)
 
 	baseCtx context.Context
 	cancel  context.CancelFunc
@@ -168,15 +172,31 @@ func (m *Manager) stopping(id uuid.UUID) bool {
 func (m *Manager) provision(ctx context.Context, run store.Run, sc scenario.Scenario, ttl time.Duration) {
 	log := m.log.With("run", run.ID, "scenario", sc.Slug, "namespace", run.Namespace)
 
+	// Time provisioning for platform metrics (Plan 14). recordProvision fires once: on either failure, or
+	// when the range is ready.
+	var stopTimer func(ok bool)
+	if m.ProvisionObserver != nil {
+		stopTimer = m.ProvisionObserver()
+	}
+	recordProvision := func(ok bool) {
+		if stopTimer != nil {
+			stopTimer(ok)
+			stopTimer = nil
+		}
+	}
+
 	target := rangeprov.Target{RunID: run.ID, TeamID: run.TeamID}
 	if _, err := m.ranges.Provision(ctx, target, sc); err != nil {
+		recordProvision(false)
 		m.fail(run, "provision: "+err.Error(), log)
 		return
 	}
 	if err := m.ranges.WaitReady(ctx, run.Namespace, sc); err != nil {
+		recordProvision(false)
 		m.fail(run, "range did not become ready: "+err.Error(), log)
 		return
 	}
+	recordProvision(true)
 
 	// Re-read: the run may have been torn down while it was starting.
 	current, err := m.store.GetRun(m.baseCtx, run.ID)

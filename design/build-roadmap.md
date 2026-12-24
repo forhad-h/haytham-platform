@@ -317,6 +317,12 @@ second stack. Reference: [docs/observability.md](../docs/observability.md). A pr
 histogram instrument is provided but not yet threaded through the run lifecycle (follow-up); Grafana/Loki/
 Tempo dashboards are deployment config, out of this repo.
 
+**Follow-up (done).** The provisioning-duration histogram (`haytham.provision.duration`, tagged by outcome)
+is now threaded through the in-process run lifecycle: the Manager calls an optional `ProvisionObserver` at
+the start of each range provisioning and records the elapsed time with ok/error when the range becomes ready
+or fails. The orchestrator wires it from the obs provider. The Temporal activity path records it separately
+and is a later follow-up.
+
 ---
 
 ## Phase 3 — Adversary emulation
