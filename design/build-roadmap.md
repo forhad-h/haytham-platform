@@ -46,7 +46,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 20 | Real-time scoring engine | 4 | done |
 | 21 | ML behavioural anomaly detection | 4 | planned |
 | 22 | Detection review UI and ATT&CK coverage | 4 | 22a (coverage) done; 22b (review UI) waits on Plan 19 |
-| 23 | Visual scenario editor and objective wizard | 5 | planned |
+| 23 | Visual scenario editor and objective wizard | 5 | done |
 | 24 | Scenario versioning, import/export, marketplace | 5 | planned |
 | 25 | Session recording, replay and annotations | 6 | planned |
 | 26 | Live view and after-action reports | 6 | planned |
@@ -431,6 +431,12 @@ false-positive review UI (22b) waits on the Plan 19 IDS to produce detections.
 
 **Deliverables.** Drag-and-drop topology canvas producing scenario format v1; objective wizard ("capture the
 flag", "detect technique T…"); no YAML needed.
+
+**Built.** The **Author** page: a topology canvas of draggable hosts, network/link/objective wizards, and
+a capture-the-flag wizard that hashes flags to SHA-256 in the browser. It serialises to
+scenario-format-v1 and validates live via `POST /v1/scenarios/validate`, which runs the same
+`scenario.Parse` as a file on disk and returns canonical YAML to download. Reference:
+[docs/scenario-editor.md](../docs/scenario-editor.md). Persistence/versioning is Plan 24.
 
 ### Plan 24 — Scenario versioning, import/export, marketplace
 

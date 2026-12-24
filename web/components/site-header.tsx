@@ -22,6 +22,11 @@ export function SiteHeader() {
               Instructor
             </Link>
           )}
+          {me?.role === "instructor" && (
+            <Link href="/author/" className="hover:text-foreground">
+              Author
+            </Link>
+          )}
           {me && (
             <Link href="/trainee/" className="hover:text-foreground">
               Trainee

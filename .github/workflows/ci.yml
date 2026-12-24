@@ -96,6 +96,12 @@ jobs:
         run: ./scripts/orchestrator.sh start
       - name: Platform metrics endpoint (Plan 14)
         run: curl -sf http://127.0.0.1:8080/metrics | grep -q haytham_runs_active
+      - name: Scenario validate endpoint (Plan 23)
+        run: |
+          curl -sf -X POST http://127.0.0.1:8080/v1/scenarios/validate \
+            -H 'Content-Type: application/json' \
+            -d '{"apiVersion":"haytham.dev/v1","slug":"authoring-smoke","name":"Authoring smoke","difficulty":"beginner","category":"ctf","durationMinutes":60,"objectives":[{"id":"o1","description":"demo","points":10}],"hosts":[{"name":"web","image":"nginx","ports":[{"name":"http","port":80}]}]}' \
+            | jq -e '.valid == true and (.yaml | test("slug: authoring-smoke"))'
       - name: Run e2e
         run: ./scripts/e2e-kind.sh
       - name: Isolation suite (every team pair, platform namespaces, Hubble)
