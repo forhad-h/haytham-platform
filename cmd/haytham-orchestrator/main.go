@@ -216,6 +216,8 @@ func serve(args []string) error {
 		Engine: scoring.Default(), Store: st, Events: eventQuerier,
 		Detections: detections, Components: components, Sink: eventSink,
 	}
+	// ATT&CK coverage (Plan 22): reads events and names techniques from the atomics catalogue.
+	coverageSvc := &api.Coverage{Events: eventQuerier, Catalogue: atomicCatalogue}
 	// The dynamic client creates CiliumNetworkPolicies and KubeVirt VMs.
 	if prov.Dynamic, err = dynamic.NewForConfig(kubeCfg); err != nil {
 		return fmt.Errorf("kubernetes dynamic client: %w", err)
@@ -284,7 +286,7 @@ func serve(args []string) error {
 		return fmt.Errorf("active-runs metric: %w", err)
 	}
 
-	apiHandler := api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc, Telemetry: telemetrySvc, Scoring: scoringSvc})
+	apiHandler := api.New(log, runs, st, api.Options{WebDir: *webDir, CORSOrigin: *corsOrigin, Auth: auth, Terminal: term, VNC: vnc, Emulator: emu, Atomics: atomicSvc, Playbooks: playbookSvc, Telemetry: telemetrySvc, Scoring: scoringSvc, Coverage: coverageSvc})
 	// /metrics is scraped directly; every other route is traced and request-metered via OpenTelemetry.
 	top := http.NewServeMux()
 	top.Handle("GET /metrics", obsProvider.MetricsHandler())

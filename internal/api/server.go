@@ -66,6 +66,8 @@ type Options struct {
 	Telemetry *Telemetry
 	// Scoring enables the real-time scoring engine and its endpoints (Plan 20).
 	Scoring *Scoring
+	// Coverage enables ATT&CK coverage reporting and Navigator export (Plan 22).
+	Coverage *Coverage
 }
 
 // New builds a Server with all routes registered.
@@ -93,6 +95,7 @@ func New(log *slog.Logger, runs Runs, ident store.Identity, opts ...Options) *Se
 	s.registerPlaybooks()
 	s.registerEvents()
 	s.registerScoring()
+	s.registerCoverage()
 	s.mux.HandleFunc("GET /v1/teams", s.authenticated(s.handleListTeams))
 	s.mux.HandleFunc("POST /v1/teams", s.instructor(s.handleCreateTeam))
 	s.mux.HandleFunc("GET /v1/teams/{id}", s.authenticated(s.handleGetTeam))

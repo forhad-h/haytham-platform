@@ -45,7 +45,7 @@ isolated, then tear it down) exists after Plan 01, and every later plan extends 
 | 19 | Host and network IDS (Wazuh, Suricata, Sigma) | 4 | planned |
 | 20 | Real-time scoring engine | 4 | done |
 | 21 | ML behavioural anomaly detection | 4 | planned |
-| 22 | Detection review UI and ATT&CK coverage | 4 | planned |
+| 22 | Detection review UI and ATT&CK coverage | 4 | 22a (coverage) done; 22b (review UI) waits on Plan 19 |
 | 23 | Visual scenario editor and objective wizard | 5 | planned |
 | 24 | Scenario versioning, import/export, marketplace | 5 | planned |
 | 25 | Session recording, replay and annotations | 6 | planned |
@@ -414,6 +414,14 @@ to CI.
 
 **Deliverables.** False-positive flagging UI that updates `is_true_positive`; ATT&CK Navigator layer export and
 an in-app coverage heatmap.
+
+**Built (22a — coverage).** `internal/coverage` computes a run's planned techniques (from the scenario)
+and executed techniques (from range events carrying a `mitre_technique`), named via the atomics
+catalogue. `GET /v1/runs/{id}/coverage` returns the techniques and a summary; `GET
+/v1/runs/{id}/coverage/navigator` exports a MITRE ATT&CK Navigator layer (schema 4.5). The run page shows
+a coverage heatmap grouped by tactic with a layer download. `scripts/e2e-coverage.sh` checks planned →
+executed on `dvwa-busy`. Reference: [docs/attack-coverage.md](../docs/attack-coverage.md). The
+false-positive review UI (22b) waits on the Plan 19 IDS to produce detections.
 
 ---
 
