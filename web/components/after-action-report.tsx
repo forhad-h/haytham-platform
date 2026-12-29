@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, type AfterActionReport as Report } from "@/lib/api";
+import { api, apiBase, type AfterActionReport as Report } from "@/lib/api";
 
 // AfterActionReportPanel assembles a run's score, ATT&CK coverage, activity and recorded sessions into a
 // printable after-action report (Plan 26). Print to PDF uses the browser's own print dialog, so no
@@ -36,6 +36,12 @@ export function AfterActionReportPanel({ runId }: { runId: string }) {
           <Button size="sm" variant="ghost" onClick={() => void load()}>
             Refresh
           </Button>
+          <a
+            href={`${apiBase}/v1/runs/${encodeURIComponent(runId)}/report?format=md`}
+            className="inline-flex items-center rounded-md px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
+          >
+            Download .md
+          </a>
           <Button size="sm" onClick={() => window.print()} disabled={!report}>
             Print / PDF
           </Button>

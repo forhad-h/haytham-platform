@@ -482,7 +482,8 @@ metadata and duration, final score and components, ATT&CK coverage (planned vs e
 summary (event counts by type and attacker role, with the activity window), captured flags and the list of
 recorded sessions. Each section is included only when its subsystem is configured, so the report degrades
 gracefully. The dashboard shows an **After-action report** panel on the run page and prints to PDF through the
-browser's own print dialog, so no server-side PDF toolchain is needed. See
+browser's own print dialog, so no server-side PDF toolchain is needed; `?format=md` also serves the report as
+a downloadable Markdown document. See
 [docs/after-action-report.md](../docs/after-action-report.md). Still open as 26b (needs a browser/media
 stack and live sessions): WebRTC live view and the whiteboard / course-of-action tools.
 

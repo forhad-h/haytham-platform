@@ -24,6 +24,9 @@ A section is omitted when its subsystem is not configured, so the report works o
 grows richer as scoring, coverage, telemetry and session recording are enabled. All of the underlying data is
 the same the dashboard already shows live; the report just gathers it into one document at the end.
 
+Add `?format=md` to get the same report as a standalone Markdown document (served as a `.md` attachment) an
+instructor can archive or share without the browser's print dialog.
+
 ## Dashboard
 
 The run page shows an **After-action report** panel (instructor-only). It renders the summary, the score
