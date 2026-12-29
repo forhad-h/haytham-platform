@@ -84,6 +84,13 @@ func RunWorkflow(ctx workflow.Context, in Input) (store.Status, error) {
 	}
 
 	// Phase 1: provision, unless a teardown arrives first.
+	provStart := workflow.Now(ctx)
+	recordProvision := func(ok bool) {
+		secs := workflow.Now(ctx).Sub(provStart).Seconds()
+		// Best-effort platform metric (Plan 14); never fail the run on it.
+		_ = workflow.ExecuteActivity(quickOptions(ctx), activities.RecordProvision,
+			ProvisionMetric{Seconds: secs, OK: ok}).Get(ctx, nil)
+	}
 	provCtx, cancelProv := workflow.WithCancel(ctx)
 	provDone, settle := workflow.NewFuture(ctx)
 	workflow.Go(ctx, func(gctx workflow.Context) {
@@ -106,6 +113,7 @@ func RunWorkflow(ctx workflow.Context, in Input) (store.Status, error) {
 		return teardown(store.StatusCompleted, "")
 	}
 	if provErr != nil {
+		recordProvision(false)
 		reason := "range did not become ready: " + rootMessage(provErr)
 		now := workflow.Now(ctx)
 		if err := set(StatusUpdate{Status: store.StatusFailed, Reason: reason, EndedAt: &now, OnlyFrom: store.StatusPending}); err != nil {
@@ -116,6 +124,8 @@ func RunWorkflow(ctx workflow.Context, in Input) (store.Status, error) {
 		_, _ = workflow.AwaitWithTimeout(ctx, in.TTL, func() bool { return teardownCh.ReceiveAsync(nil) })
 		return teardown(store.StatusFailed, reason)
 	}
+
+	recordProvision(true)
 
 	// Phase 2: running until teardown or expiry; pause and resume in between.
 	started := workflow.Now(ctx)

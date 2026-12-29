@@ -273,7 +273,7 @@ func serve(args []string) error {
 			return err
 		}
 		mgr.Gateway = gw
-		w := runflow.NewWorker(tc, runflow.TaskQueue, &runflow.Activities{Store: st, Ranges: prov, Catalog: catalog})
+		w := runflow.NewWorker(tc, runflow.TaskQueue, &runflow.Activities{Store: st, Ranges: prov, Catalog: catalog, Metrics: obsProvider.RecordProvision})
 		if err := w.Start(); err != nil {
 			return fmt.Errorf("start temporal worker: %w", err)
 		}

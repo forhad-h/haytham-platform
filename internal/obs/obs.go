@@ -111,22 +111,38 @@ func (p *Provider) ObserveActiveRuns(count func(context.Context) int64) error {
 	return nil
 }
 
-// ProvisionTimer records range provisioning durations. The returned function, called when provisioning
-// finishes, records the elapsed time tagged with the outcome.
-func (p *Provider) ProvisionTimer() (func(ok bool), error) {
-	h, err := p.meter.Float64Histogram("haytham.provision.duration",
+// provisionHist returns the range-provisioning-duration histogram.
+func (p *Provider) provisionHist() (metric.Float64Histogram, error) {
+	return p.meter.Float64Histogram("haytham.provision.duration",
 		metric.WithDescription("Range provisioning duration."), metric.WithUnit("s"))
+}
+
+// RecordProvision records one range-provisioning duration in seconds, tagged with the outcome. Use it when
+// the caller already measured the elapsed time (for example the Temporal workflow, which brackets
+// provisioning with its own deterministic clock). An instrument error is swallowed: metrics are
+// best-effort and never fail a run.
+func (p *Provider) RecordProvision(seconds float64, ok bool) {
+	h, err := p.provisionHist()
 	if err != nil {
+		return
+	}
+	outcome := "ok"
+	if !ok {
+		outcome = "error"
+	}
+	h.Record(context.Background(), seconds, metric.WithAttributes(attribute.String("outcome", outcome)))
+}
+
+// ProvisionTimer records range provisioning durations. The returned function, called when provisioning
+// finishes, records the elapsed time tagged with the outcome. Use it on the in-process path, which times
+// provisioning with a wall clock; the Temporal path uses RecordProvision with its own measured elapsed.
+func (p *Provider) ProvisionTimer() (func(ok bool), error) {
+	if _, err := p.provisionHist(); err != nil {
 		return nil, err
 	}
 	start := time.Now()
 	return func(ok bool) {
-		outcome := "ok"
-		if !ok {
-			outcome = "error"
-		}
-		h.Record(context.Background(), time.Since(start).Seconds(),
-			metric.WithAttributes(attribute.String("outcome", outcome)))
+		p.RecordProvision(time.Since(start).Seconds(), ok)
 	}, nil
 }
 

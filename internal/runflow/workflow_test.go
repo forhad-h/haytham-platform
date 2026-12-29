@@ -67,6 +67,14 @@ type env struct {
 	st     *store.Memory
 	ranges *fakeRanges
 	in     Input
+	provMu sync.Mutex
+	prov   []ProvisionMetric
+}
+
+func (e *env) provisionMetrics() []ProvisionMetric {
+	e.provMu.Lock()
+	defer e.provMu.Unlock()
+	return append([]ProvisionMetric(nil), e.prov...)
 }
 
 func newEnv(t *testing.T, ranges *fakeRanges) *env {
@@ -85,10 +93,17 @@ func newEnv(t *testing.T, ranges *fakeRanges) *env {
 	if err := st.CreateRun(ctx, run); err != nil {
 		t.Fatal(err)
 	}
+	ev := &env{t: t, st: st, ranges: ranges}
 	e.RegisterWorkflow(RunWorkflow)
-	e.RegisterActivity(&Activities{Store: st, Ranges: ranges, Catalog: scenario.Catalog{sc.Slug: sc}})
+	e.RegisterActivity(&Activities{Store: st, Ranges: ranges, Catalog: scenario.Catalog{sc.Slug: sc},
+		Metrics: func(seconds float64, ok bool) {
+			ev.provMu.Lock()
+			ev.prov = append(ev.prov, ProvisionMetric{Seconds: seconds, OK: ok})
+			ev.provMu.Unlock()
+		}})
 	in := Input{RunID: id, Scenario: sc.Slug, TeamID: run.TeamID, Namespace: run.Namespace, TTL: time.Hour, ReadyTimeout: 10 * time.Minute}
-	return &env{TestWorkflowEnvironment: e, t: t, st: st, ranges: ranges, in: in}
+	ev.TestWorkflowEnvironment, ev.in = e, in
+	return ev
 }
 
 func (e *env) run() store.Run {
@@ -222,5 +237,31 @@ func TestProvisionFailureFailsThenCleansUp(t *testing.T) {
 	}
 	if !strings.HasSuffix(e.ranges.joined(), "teardown") {
 		t.Fatalf("calls = %s", e.ranges.joined())
+	}
+}
+
+func TestProvisionMetricRecordedOnSuccess(t *testing.T) {
+	e := newEnv(t, &fakeRanges{})
+	e.RegisterDelayedCallback(func() { e.SignalWorkflow(SignalTeardown, nil) }, 10*time.Minute)
+	e.ExecuteWorkflow(RunWorkflow, e.in)
+	if s := e.result(); s != store.StatusCompleted {
+		t.Fatalf("result = %s", s)
+	}
+	m := e.provisionMetrics()
+	if len(m) != 1 || !m[0].OK {
+		t.Fatalf("provision metrics = %+v, want one ok", m)
+	}
+}
+
+func TestProvisionMetricRecordedOnFailure(t *testing.T) {
+	e := newEnv(t, &fakeRanges{provisionErr: errors.New("quota exceeded")})
+	e.in.ReadyTimeout = time.Minute
+	e.ExecuteWorkflow(RunWorkflow, e.in)
+	if s := e.result(); s != store.StatusFailed {
+		t.Fatalf("result = %s", s)
+	}
+	m := e.provisionMetrics()
+	if len(m) != 1 || m[0].OK {
+		t.Fatalf("provision metrics = %+v, want one failure", m)
 	}
 }

@@ -28,6 +28,24 @@ type Activities struct {
 	Store   store.Store
 	Ranges  Ranges
 	Catalog scenario.Catalog
+	// Metrics, when set, records a provisioning duration (seconds, outcome) into platform metrics. Nil
+	// disables it. The workflow measures the duration with its own deterministic clock (Plan 14).
+	Metrics func(seconds float64, ok bool)
+}
+
+// ProvisionMetric is the duration of one range provisioning, as the workflow measured it.
+type ProvisionMetric struct {
+	Seconds float64 `json:"seconds"`
+	OK      bool    `json:"ok"`
+}
+
+// RecordProvision records a provisioning duration. It is best-effort: with no metrics sink it is a no-op,
+// and it never fails the workflow.
+func (a *Activities) RecordProvision(_ context.Context, m ProvisionMetric) error {
+	if a.Metrics != nil {
+		a.Metrics(m.Seconds, m.OK)
+	}
+	return nil
 }
 
 func (a *Activities) scenario(name string) (scenario.Scenario, error) {
