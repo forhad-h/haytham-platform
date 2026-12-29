@@ -33,21 +33,6 @@ type Activities struct {
 	Metrics func(seconds float64, ok bool)
 }
 
-// ProvisionMetric is the duration of one range provisioning, as the workflow measured it.
-type ProvisionMetric struct {
-	Seconds float64 `json:"seconds"`
-	OK      bool    `json:"ok"`
-}
-
-// RecordProvision records a provisioning duration. It is best-effort: with no metrics sink it is a no-op,
-// and it never fails the workflow.
-func (a *Activities) RecordProvision(_ context.Context, m ProvisionMetric) error {
-	if a.Metrics != nil {
-		a.Metrics(m.Seconds, m.OK)
-	}
-	return nil
-}
-
 func (a *Activities) scenario(name string) (scenario.Scenario, error) {
 	sc, ok := a.Catalog[name]
 	if !ok {
@@ -132,5 +117,13 @@ func (a *Activities) SetStatus(ctx context.Context, u StatusUpdate) error {
 	if u.ExpiresAt != nil {
 		r.ExpiresAt = u.ExpiresAt
 	}
-	return a.Store.UpdateRun(ctx, r)
+	if err := a.Store.UpdateRun(ctx, r); err != nil {
+		return err
+	}
+	// Record the provisioning duration as the transition is applied (Plan 14), reusing this proven
+	// activity rather than a separate one. Best-effort: never fail the run on a metric.
+	if u.ProvisionOutcome != "" && a.Metrics != nil {
+		a.Metrics(u.ProvisionSeconds, u.ProvisionOutcome == "ok")
+	}
+	return nil
 }

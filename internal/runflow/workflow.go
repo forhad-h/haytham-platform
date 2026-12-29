@@ -48,6 +48,10 @@ type StatusUpdate struct {
 	ExpiresAt *time.Time
 	// OnlyFrom, when set, applies the update only if the run is currently in this status.
 	OnlyFrom store.Status
+	// ProvisionOutcome ("ok" or "error"), when set, records ProvisionSeconds into the provisioning-
+	// duration metric as this transition is applied (Plan 14). Empty records nothing.
+	ProvisionOutcome string
+	ProvisionSeconds float64
 }
 
 var activities *Activities // method values name the activities; the instance is the worker's
@@ -85,12 +89,7 @@ func RunWorkflow(ctx workflow.Context, in Input) (store.Status, error) {
 
 	// Phase 1: provision, unless a teardown arrives first.
 	provStart := workflow.Now(ctx)
-	recordProvision := func(ok bool) {
-		secs := workflow.Now(ctx).Sub(provStart).Seconds()
-		// Best-effort platform metric (Plan 14); never fail the run on it.
-		_ = workflow.ExecuteActivity(quickOptions(ctx), activities.RecordProvision,
-			ProvisionMetric{Seconds: secs, OK: ok}).Get(ctx, nil)
-	}
+	provSeconds := func() float64 { return workflow.Now(ctx).Sub(provStart).Seconds() }
 	provCtx, cancelProv := workflow.WithCancel(ctx)
 	provDone, settle := workflow.NewFuture(ctx)
 	workflow.Go(ctx, func(gctx workflow.Context) {
@@ -113,10 +112,10 @@ func RunWorkflow(ctx workflow.Context, in Input) (store.Status, error) {
 		return teardown(store.StatusCompleted, "")
 	}
 	if provErr != nil {
-		recordProvision(false)
 		reason := "range did not become ready: " + rootMessage(provErr)
 		now := workflow.Now(ctx)
-		if err := set(StatusUpdate{Status: store.StatusFailed, Reason: reason, EndedAt: &now, OnlyFrom: store.StatusPending}); err != nil {
+		if err := set(StatusUpdate{Status: store.StatusFailed, Reason: reason, EndedAt: &now, OnlyFrom: store.StatusPending,
+			ProvisionOutcome: "error", ProvisionSeconds: provSeconds()}); err != nil {
 			return "", err
 		}
 		state = store.StatusFailed
@@ -125,12 +124,11 @@ func RunWorkflow(ctx workflow.Context, in Input) (store.Status, error) {
 		return teardown(store.StatusFailed, reason)
 	}
 
-	recordProvision(true)
-
 	// Phase 2: running until teardown or expiry; pause and resume in between.
 	started := workflow.Now(ctx)
 	expires := started.Add(in.TTL)
-	if err := set(StatusUpdate{Status: store.StatusRunning, StartedAt: &started, ExpiresAt: &expires}); err != nil {
+	if err := set(StatusUpdate{Status: store.StatusRunning, StartedAt: &started, ExpiresAt: &expires,
+		ProvisionOutcome: "ok", ProvisionSeconds: provSeconds()}); err != nil {
 		return "", err
 	}
 	state = store.StatusRunning

@@ -61,6 +61,11 @@ func (f *fakeRanges) joined() string {
 	return strings.Join(f.calls, ",")
 }
 
+type provRec struct {
+	seconds float64
+	ok      bool
+}
+
 type env struct {
 	*testsuite.TestWorkflowEnvironment
 	t      *testing.T
@@ -68,13 +73,13 @@ type env struct {
 	ranges *fakeRanges
 	in     Input
 	provMu sync.Mutex
-	prov   []ProvisionMetric
+	prov   []provRec
 }
 
-func (e *env) provisionMetrics() []ProvisionMetric {
+func (e *env) provisionMetrics() []provRec {
 	e.provMu.Lock()
 	defer e.provMu.Unlock()
-	return append([]ProvisionMetric(nil), e.prov...)
+	return append([]provRec(nil), e.prov...)
 }
 
 func newEnv(t *testing.T, ranges *fakeRanges) *env {
@@ -98,7 +103,7 @@ func newEnv(t *testing.T, ranges *fakeRanges) *env {
 	e.RegisterActivity(&Activities{Store: st, Ranges: ranges, Catalog: scenario.Catalog{sc.Slug: sc},
 		Metrics: func(seconds float64, ok bool) {
 			ev.provMu.Lock()
-			ev.prov = append(ev.prov, ProvisionMetric{Seconds: seconds, OK: ok})
+			ev.prov = append(ev.prov, provRec{seconds: seconds, ok: ok})
 			ev.provMu.Unlock()
 		}})
 	in := Input{RunID: id, Scenario: sc.Slug, TeamID: run.TeamID, Namespace: run.Namespace, TTL: time.Hour, ReadyTimeout: 10 * time.Minute}
@@ -248,7 +253,7 @@ func TestProvisionMetricRecordedOnSuccess(t *testing.T) {
 		t.Fatalf("result = %s", s)
 	}
 	m := e.provisionMetrics()
-	if len(m) != 1 || !m[0].OK {
+	if len(m) != 1 || !m[0].ok {
 		t.Fatalf("provision metrics = %+v, want one ok", m)
 	}
 }
@@ -261,7 +266,7 @@ func TestProvisionMetricRecordedOnFailure(t *testing.T) {
 		t.Fatalf("result = %s", s)
 	}
 	m := e.provisionMetrics()
-	if len(m) != 1 || m[0].OK {
+	if len(m) != 1 || m[0].ok {
 		t.Fatalf("provision metrics = %+v, want one failure", m)
 	}
 }
