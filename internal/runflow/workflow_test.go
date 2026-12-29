@@ -61,12 +61,25 @@ func (f *fakeRanges) joined() string {
 	return strings.Join(f.calls, ",")
 }
 
+type provRec struct {
+	seconds float64
+	ok      bool
+}
+
 type env struct {
 	*testsuite.TestWorkflowEnvironment
 	t      *testing.T
 	st     *store.Memory
 	ranges *fakeRanges
 	in     Input
+	provMu sync.Mutex
+	prov   []provRec
+}
+
+func (e *env) provisionMetrics() []provRec {
+	e.provMu.Lock()
+	defer e.provMu.Unlock()
+	return append([]provRec(nil), e.prov...)
 }
 
 func newEnv(t *testing.T, ranges *fakeRanges) *env {
@@ -85,10 +98,17 @@ func newEnv(t *testing.T, ranges *fakeRanges) *env {
 	if err := st.CreateRun(ctx, run); err != nil {
 		t.Fatal(err)
 	}
+	ev := &env{t: t, st: st, ranges: ranges}
 	e.RegisterWorkflow(RunWorkflow)
-	e.RegisterActivity(&Activities{Store: st, Ranges: ranges, Catalog: scenario.Catalog{sc.Slug: sc}})
+	e.RegisterActivity(&Activities{Store: st, Ranges: ranges, Catalog: scenario.Catalog{sc.Slug: sc},
+		Metrics: func(seconds float64, ok bool) {
+			ev.provMu.Lock()
+			ev.prov = append(ev.prov, provRec{seconds: seconds, ok: ok})
+			ev.provMu.Unlock()
+		}})
 	in := Input{RunID: id, Scenario: sc.Slug, TeamID: run.TeamID, Namespace: run.Namespace, TTL: time.Hour, ReadyTimeout: 10 * time.Minute}
-	return &env{TestWorkflowEnvironment: e, t: t, st: st, ranges: ranges, in: in}
+	ev.TestWorkflowEnvironment, ev.in = e, in
+	return ev
 }
 
 func (e *env) run() store.Run {
@@ -222,5 +242,31 @@ func TestProvisionFailureFailsThenCleansUp(t *testing.T) {
 	}
 	if !strings.HasSuffix(e.ranges.joined(), "teardown") {
 		t.Fatalf("calls = %s", e.ranges.joined())
+	}
+}
+
+func TestProvisionMetricRecordedOnSuccess(t *testing.T) {
+	e := newEnv(t, &fakeRanges{})
+	e.RegisterDelayedCallback(func() { e.SignalWorkflow(SignalTeardown, nil) }, 10*time.Minute)
+	e.ExecuteWorkflow(RunWorkflow, e.in)
+	if s := e.result(); s != store.StatusCompleted {
+		t.Fatalf("result = %s", s)
+	}
+	m := e.provisionMetrics()
+	if len(m) != 1 || !m[0].ok {
+		t.Fatalf("provision metrics = %+v, want one ok", m)
+	}
+}
+
+func TestProvisionMetricRecordedOnFailure(t *testing.T) {
+	e := newEnv(t, &fakeRanges{provisionErr: errors.New("quota exceeded")})
+	e.in.ReadyTimeout = time.Minute
+	e.ExecuteWorkflow(RunWorkflow, e.in)
+	if s := e.result(); s != store.StatusFailed {
+		t.Fatalf("result = %s", s)
+	}
+	m := e.provisionMetrics()
+	if len(m) != 1 || m[0].ok {
+		t.Fatalf("provision metrics = %+v, want one failure", m)
 	}
 }

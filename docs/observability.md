@@ -20,8 +20,9 @@ served outside that wrapper so scrapes are not traced. The `obs` package also pr
 `haytham_provision_duration` histogram (`Provider.ProvisionTimer`), tagged by `outcome` (ok/error). The
 in-process run lifecycle records it: the orchestrator's Manager calls an optional `ProvisionObserver` at the
 start of each range provisioning and stops the timer when the range is ready or provisioning fails. Threading
-it through the Temporal activity path is a follow-up, so the histogram is populated only when runs live in the
-orchestrator process (no `--temporal-address`).
+the Temporal run path records it too: the workflow brackets provisioning with its own deterministic clock and
+calls a best-effort `RecordProvision` activity (ok/error) when the range is ready or provisioning fails, so
+the histogram is populated on both the in-process and Temporal paths.
 
 ## Traces
 

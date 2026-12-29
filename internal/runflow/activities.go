@@ -28,6 +28,9 @@ type Activities struct {
 	Store   store.Store
 	Ranges  Ranges
 	Catalog scenario.Catalog
+	// Metrics, when set, records a provisioning duration (seconds, outcome) into platform metrics. Nil
+	// disables it. The workflow measures the duration with its own deterministic clock (Plan 14).
+	Metrics func(seconds float64, ok bool)
 }
 
 func (a *Activities) scenario(name string) (scenario.Scenario, error) {
@@ -114,5 +117,13 @@ func (a *Activities) SetStatus(ctx context.Context, u StatusUpdate) error {
 	if u.ExpiresAt != nil {
 		r.ExpiresAt = u.ExpiresAt
 	}
-	return a.Store.UpdateRun(ctx, r)
+	if err := a.Store.UpdateRun(ctx, r); err != nil {
+		return err
+	}
+	// Record the provisioning duration as the transition is applied (Plan 14), reusing this proven
+	// activity rather than a separate one. Best-effort: never fail the run on a metric.
+	if u.ProvisionOutcome != "" && a.Metrics != nil {
+		a.Metrics(u.ProvisionSeconds, u.ProvisionOutcome == "ok")
+	}
+	return nil
 }

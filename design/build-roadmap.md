@@ -320,8 +320,9 @@ Tempo dashboards are deployment config, out of this repo.
 **Follow-up (done).** The provisioning-duration histogram (`haytham.provision.duration`, tagged by outcome)
 is now threaded through the in-process run lifecycle: the Manager calls an optional `ProvisionObserver` at
 the start of each range provisioning and records the elapsed time with ok/error when the range becomes ready
-or fails. The orchestrator wires it from the obs provider. The Temporal activity path records it separately
-and is a later follow-up.
+or fails. The orchestrator wires it from the obs provider. The Temporal run path records it too: the workflow
+brackets provisioning with its own deterministic clock and calls a best-effort `RecordProvision` activity
+(ok/error) when the range becomes ready or provisioning fails, so the histogram is populated on both paths.
 
 ---
 
