@@ -5,6 +5,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -89,4 +91,31 @@ func TestAfterActionReportInstructorOnly(t *testing.T) {
 	run := created["id"].(string)
 	e.must(http.StatusForbidden, "alice", http.MethodGet, "/v1/runs/"+run+"/report", nil)
 	e.must(http.StatusOK, "instructor", http.MethodGet, "/v1/runs/"+run+"/report", nil)
+}
+
+func TestAfterActionReportMarkdown(t *testing.T) {
+	srv, sink, run := reportServer(t)
+	runID := uuid.MustParse(run)
+	if err := sink.Emit(context.Background(), telemetry.AtomicEvent(runID, "attacker", "t1082", "T1082", true, true, false, 0)); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/runs/"+run+"/report?format=md", nil)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("md report = %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/markdown") {
+		t.Fatalf("content-type = %q", ct)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, ".md") {
+		t.Fatalf("content-disposition = %q", cd)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"# After-action report", "## Score", "## ATT&CK coverage", "## Activity"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("markdown missing %q:\n%s", want, body)
+		}
+	}
 }

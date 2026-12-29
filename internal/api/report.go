@@ -1,8 +1,11 @@
 package api
 
 import (
+	"fmt"
+	"io"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -119,7 +122,74 @@ func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 		rep.Sessions = sessions
 	}
 
+	// ?format=md returns a Markdown document an instructor can save or share without the browser's print.
+	if r.URL.Query().Get("format") == "md" {
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="after-action-`+sc.Slug+`.md"`)
+		_, _ = io.WriteString(w, rep.markdown())
+		return
+	}
 	writeJSON(w, http.StatusOK, rep)
+}
+
+// markdown renders the report as a standalone Markdown document.
+func (rep afterActionReport) markdown() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# After-action report: %s\n\n", rep.Run.Name)
+	fmt.Fprintf(&b, "- **Scenario:** %s\n- **Difficulty:** %s\n- **Category:** %s\n- **Status:** %s\n",
+		rep.Run.Scenario, rep.Run.Difficulty, rep.Run.Category, rep.Run.Status)
+	if rep.Run.DurationS > 0 {
+		fmt.Fprintf(&b, "- **Duration:** %dm %ds\n", rep.Run.DurationS/60, rep.Run.DurationS%60)
+	}
+
+	if rep.Score != nil {
+		fmt.Fprintf(&b, "\n## Score: %d\n\n", rep.Score.Score)
+		var done int
+		for _, o := range rep.Score.Objectives {
+			if o.Completed {
+				done++
+			}
+		}
+		fmt.Fprintf(&b, "Flags captured: %d / %d\n\n", done, rep.Score.FlagsTotal)
+		if len(rep.Score.Components) > 0 {
+			b.WriteString("| Component | Earned | Max |\n|---|---:|---:|\n")
+			for _, c := range rep.Score.Components {
+				fmt.Fprintf(&b, "| %s | %d | %d |\n", c.Description, c.EarnedPoints, c.MaxPoints)
+			}
+		}
+	}
+
+	if rep.Coverage != nil {
+		fmt.Fprintf(&b, "\n## ATT&CK coverage\n\n%d of %d planned techniques executed.\n",
+			rep.Coverage.Executed, rep.Coverage.Planned)
+	}
+
+	if rep.Events != nil {
+		plus := ""
+		if rep.Events.Truncated {
+			plus = "+"
+		}
+		fmt.Fprintf(&b, "\n## Activity\n\n%d%s events, %d from attackers.\n\n", rep.Events.Total, plus, rep.Events.Attacker)
+		if len(rep.Events.ByType) > 0 {
+			types := make([]string, 0, len(rep.Events.ByType))
+			for k := range rep.Events.ByType {
+				types = append(types, k)
+			}
+			sort.Strings(types)
+			b.WriteString("| Event type | Count |\n|---|---:|\n")
+			for _, k := range types {
+				fmt.Fprintf(&b, "| %s | %d |\n", k, rep.Events.ByType[k])
+			}
+		}
+	}
+
+	if len(rep.Sessions) > 0 {
+		fmt.Fprintf(&b, "\n## Recorded sessions (%d)\n\n", len(rep.Sessions))
+		for _, sv := range rep.Sessions {
+			fmt.Fprintf(&b, "- %s (%s) — %s\n", sv.User, sv.Role, sv.StartedAt.Format(time.RFC3339))
+		}
+	}
+	return b.String()
 }
 
 // summarizeEvents counts range events by type and attacker role and finds the activity window.
