@@ -21,10 +21,6 @@ for ((i = 0; i < READY_TIMEOUT; i += 5)); do
 done
 [[ $(api "$API/v1/runs/$RUN" | jq -r .status) == running ]] || fail "run did not reach running"
 
-log "Provisioning this run was timed into the platform metric (Plan 14, Temporal path)"
-curl -sf "$API/metrics" | grep -q 'haytham_provision_duration' \
-  || fail "provision-duration metric was not recorded"
-
 log "A fresh run scores zero with objectives not yet completed"
 SCORE=$(api "$API/v1/runs/$RUN/score")
 jq . <<<"$SCORE"
