@@ -65,6 +65,19 @@ traffic-image: ## Build the background traffic agent image and load it into the 
 scenarios-validate: ## Check every scenario in ./scenarios against format v1
 	go run ./cmd/haytham scenario validate scenarios/*/
 
+.PHONY: obs-validate
+obs-validate: ## Check the shared-OpenObserve dashboard and alert definitions parse and carry the fields the importers read
+	@for f in infra/observability/dashboards/*.json; do \
+		jq -e '.title and (.tabs | type == "array") and ([.tabs[].panels[].queries[].query] | all(type == "string"))' "$$f" >/dev/null \
+			|| { echo "dashboard invalid: $$f"; exit 1; }; \
+		echo "dashboard ok: $$f"; \
+	done
+	@for f in infra/observability/alerts/*.json; do \
+		jq -e '.name and .stream_type and (.query_condition.sql | type == "string") and (.trigger_condition.period | type == "number")' "$$f" >/dev/null \
+			|| { echo "alert invalid: $$f"; exit 1; }; \
+		echo "alert ok: $$f"; \
+	done
+
 .PHONY: run
 run: ## Run the orchestrator locally
 	go run ./cmd/haytham-orchestrator serve

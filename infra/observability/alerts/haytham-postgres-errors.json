@@ -1,0 +1,20 @@
+{
+  "name": "haytham-postgres-errors",
+  "description": "The orchestrator's Postgres logged 5 or more error or fatal lines in 5 minutes. Check the database container; the overview dashboard has the Postgres warnings panel. Needs the haytham-postgres container's logs forwarded (fluentd tag haytham-postgres).",
+  "stream_type": "logs",
+  "stream_name": "default",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT count(*) AS lines FROM \"default\" WHERE service_name = 'haytham-postgres' AND (body LIKE '%ERROR%' OR body LIKE '%FATAL%') HAVING count(*) >= 5"
+  },
+  "trigger_condition": {
+    "period": 5,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 1,
+    "frequency_type": "minutes",
+    "silence": 15
+  },
+  "enabled": true
+}

@@ -34,8 +34,14 @@ tracing stays off and only `/metrics` is served.
 
 Do not stand up a second Prometheus/Grafana/Tempo deployment for Haytham. When al-Idrisi's observability
 stack (its Plan 07: OpenTelemetry Collector + OpenObserve) is reachable, point `--otlp-endpoint` at that
-Collector and scrape `/metrics` into the shared Prometheus. The shared alerting and dashboard rules live
-in `bayt-al-hikma`'s telemetry package.
+Collector and scrape `/metrics` into the shared Prometheus. The shared Collector + OpenObserve stack and the
+dashboard/alert importer scripts live in `bayt-al-hikma` (`infra/observability/`).
+
+Haytham's own OpenObserve dashboard and alert definitions are in [`infra/observability/`](../infra/observability/):
+`dashboards/haytham-overview.json` (API requests, p95 latency and errors from SERVER spans, plus Postgres logs)
+and `alerts/*.json` (API errors, slow API, Postgres errors). Import them with bayt-al-hikma's `dashboards.mjs`
+and `alerts.mjs` rather than building a second importer; see that folder's README. `make obs-validate` checks
+the definitions parse and carry the fields the importers read.
 
 ## Example
 
