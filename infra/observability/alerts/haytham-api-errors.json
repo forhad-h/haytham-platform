@@ -1,0 +1,20 @@
+{
+  "name": "haytham-api-errors",
+  "description": "The orchestrator API answered 5xx on 10 or more requests in 5 minutes (database, Keycloak or Temporal unreachable, or a bug). Open the overview dashboard and the haytham-orchestrator traces with span_status = ERROR.",
+  "stream_type": "traces",
+  "stream_name": "default",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT count(*) AS errors FROM \"default\" WHERE service_name = 'haytham-orchestrator' AND span_kind = '2' AND span_status = 'ERROR' HAVING count(*) >= 10"
+  },
+  "trigger_condition": {
+    "period": 5,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 1,
+    "frequency_type": "minutes",
+    "silence": 15
+  },
+  "enabled": true
+}

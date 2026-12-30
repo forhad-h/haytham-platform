@@ -324,6 +324,11 @@ or fails. The orchestrator wires it from the obs provider. The Temporal run path
 brackets provisioning with its own deterministic clock and calls a best-effort `RecordProvision` activity
 (ok/error) when the range becomes ready or provisioning fails, so the histogram is populated on both paths.
 
+**Follow-up (done).** Haytham's OpenObserve dashboard and alert definitions live in `infra/observability/`
+(`dashboards/haytham-overview.json`, `alerts/*.json`) and are imported into the shared OpenObserve with
+`bayt-al-hikma`'s `dashboards.mjs`/`alerts.mjs` rather than a second importer. `make obs-validate` (a CI step)
+checks they parse and carry the fields the importers read. See [docs/observability.md](../docs/observability.md).
+
 ---
 
 ## Phase 3 — Adversary emulation
