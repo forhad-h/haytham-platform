@@ -182,9 +182,11 @@ kind-down: ## Delete the local kind cluster
 	kind delete cluster --name $(KIND_CLUSTER)
 
 .PHONY: helm-lint
-helm-lint: ## Lint and render the orchestrator Helm chart
+helm-lint: ## Lint and render the orchestrator and image-policy Helm charts
 	helm lint deploy/helm/haytham
 	helm template haytham deploy/helm/haytham >/dev/null
+	helm lint deploy/helm/image-policy
+	helm template image-policy deploy/helm/image-policy >/dev/null
 
 ## ---- Aggregate ----
 

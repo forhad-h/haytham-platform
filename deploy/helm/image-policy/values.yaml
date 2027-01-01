@@ -1,0 +1,19 @@
+# The platform's own images may run only when this repository's workflows signed
+# them (Sigstore keyless, the image job in .github/workflows/ci.yml) and attested
+# their CycloneDX SBOM (Plan 27b). A Kyverno ClusterPolicy, so Kyverno must run in
+# the cluster. Only the images named below are checked: a cyber range runs
+# deliberately vulnerable third-party targets (nginx, Juice Shop, VAmPI, Caldera,
+# ...), which are not this repository's and are left untouched by this policy.
+# Which images it covers: the platform's own, as a real registry deploy names them.
+images:
+  - ghcr.io/forhad-h/haytham-orchestrator*
+  - ghcr.io/forhad-h/haytham-traffic*
+# Who may have signed: this repository's workflows, through GitHub's OIDC.
+signer:
+  subjectRegExp: ^https://github\.com/forhad-h/haytham-platform/\.github/workflows/.+$
+  issuer: https://token.actions.githubusercontent.com
+  rekorUrl: https://rekor.sigstore.dev
+# Also require the SBOM attestation (cosign attest --type cyclonedx).
+requireSbom: true
+# Enforce refuses a pod with an unsigned image; Audit only reports it.
+failureAction: Enforce

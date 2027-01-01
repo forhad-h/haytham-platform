@@ -364,6 +364,38 @@ jobs:
           path: .tmp/images/
           if-no-files-found: ignore
 
+  image-policy:
+    # Plan 27b: only the platform's own images that this repository's workflows signed
+    # may run. On a kind cluster of its own, a signed image runs pinned to its verified
+    # digest, an unsigned copy is refused by the Kyverno policy, and an image outside
+    # the policy's names (standing in for the range's vulnerable third-party targets)
+    # still runs. The policy (deploy/helm/image-policy) guards the platform's images
+    # without touching the deliberately unsigned targets a cyber range exists to run.
+    name: Signed images only (admission policy on kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      # Keyless signing of the check image: a certificate for this workflow run.
+      id-token: write
+    # A pull request from a fork gets no signing identity, so nothing to check.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - uses: sigstore/cosign-installer@v3
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: policy
+          config: deploy/kind/cluster-registry.yaml
+          version: v0.31.0
+      - name: Kyverno and the policy; signed, unsigned and uncovered pods
+        env:
+          TAG: ${{ github.sha }}
+        run: scripts/image-policy-kind.sh
+
   supply-chain:
     name: Supply-chain scan (Trivy, report-only)
     runs-on: ubuntu-latest
