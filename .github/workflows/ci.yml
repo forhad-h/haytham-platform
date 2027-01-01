@@ -325,20 +325,53 @@ jobs:
         run: make obs-validate
 
   image:
-    name: Orchestrator image
+    # Plan 27b: the orchestrator image is built, scanned (no HIGH or CRITICAL with a
+    # fix available), its SBOM written, then pushed to a registry of the job's own on
+    # localhost, signed by digest and its SBOM attested with Sigstore's keyless
+    # signing, and verified as a deploy would. Keyless means a short-lived certificate
+    # for this workflow run (public Fulcio and Rekor), so no account and no real
+    # registry are needed. The source filesystem scan is the separate supply-chain job.
+    name: Orchestrator image (scan, SBOM, signed and verified)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Keyless signing: a short-lived certificate for this workflow run.
+      id-token: write
+    services:
+      registry:
+        image: registry:2
+        ports: ["5000:5000"]
     steps:
       - uses: actions/checkout@v4
-      - run: make image
+      - name: Build the orchestrator image
+        run: make image
+      - name: Scan the image and write its SBOM
+        run: scripts/image-scan.sh haytham-orchestrator:dev
+      - uses: sigstore/cosign-installer@v3
+      - name: Push, sign, attest the SBOM and verify (registry on localhost)
+        # A pull request from a fork gets no signing identity; the scan above still runs.
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          REGISTRY: localhost:5000
+          TAG: ${{ github.sha }}
+        run: scripts/image-sign.sh haytham-orchestrator:dev
+      - name: SBOM and scan results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-sbom
+          path: .tmp/images/
+          if-no-files-found: ignore
 
   supply-chain:
     name: Supply-chain scan (Trivy, report-only)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Report-only for now (Plan 27a): the scan surfaces vulnerable dependencies and misconfigurations
-      # in the PR's Security tab without blocking the merge. Enforcement (fail on HIGH/CRITICAL) and
-      # image signing (Sigstore) land with the rest of Plan 27.
+      # Report-only (Plan 27a): the source scan surfaces vulnerable dependencies and misconfigurations
+      # in the PR's Security tab without blocking the merge. The built image is gated and signed in the
+      # "image" job above (Plan 27b): HIGH/CRITICAL-with-fix fails there, on the image itself.
       - name: Trivy filesystem scan
         continue-on-error: true
         run: |

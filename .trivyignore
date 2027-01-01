@@ -1,0 +1,4 @@
+# Reviewed exceptions to the image vulnerability gate (scripts/image-scan.sh).
+# One CVE id per line, each with a reason and a date to look again. Empty for now:
+# the orchestrator image is a static Go binary on distroless/static, so it carries
+# no OS package manager and almost no attack surface to except.
